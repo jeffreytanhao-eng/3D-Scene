@@ -1,0 +1,81 @@
+:root {
+  /* 统一原生控件（滚动条、表单、下拉弹层）为深色，避免浏览器默认白底 */
+  color-scheme: dark;
+  /* 构建标记：用于让静态资源哈希随版本更新，避免宿主缓存旧文件 */
+  --oe-build: 20261210-d1;
+  /* 深空底色与前景 */
+  --bg-deep: #05070d;
+  --bg-panel: rgba(16, 22, 34, 0.72);
+  --bg-panel-solid: #101622;
+  --border: rgba(120, 150, 190, 0.18);
+  --text: #e6edf7;
+  --text-dim: #93a2b8;
+  /* 强调色（有限使用） */
+  --accent: #4da3ff;
+  --accent-strong: #3b82f6;
+  --warn: #ffa63d;
+  --danger: #ff5d5d;
+  --radius: 14px;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+}
+
+body {
+  background: var(--bg-deep);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.oe-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.oe-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow);
+}
+
+.oe-dim {
+  color: var(--text-dim);
+}
+
+/* 滚动条 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 150, 190, 0.25);
+  border-radius: 8px;
+}

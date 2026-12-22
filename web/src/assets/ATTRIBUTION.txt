@@ -1,0 +1,16 @@
+Openspace Explorer asset attribution
+
+Brand logo and spacecraft models
+- Copied as independent static assets from the read-only Openspace Safety project supplied by the user.
+- Original model manifest identifies the assets as Openspace Safety Platform's own models, migrated from its older public/map/type/gltf directory.
+
+Planet, Sun and Moon surface textures
+- 2K surface maps downloaded from https://www.solarsystemscope.com/textures/ and bundled locally.
+- Solar System Scope textures are provided under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+
+Bump, cloud and Saturn-ring textures
+- Downloaded from the images directory of https://github.com/jeromeetienne/threex.planets
+- Original texture collection credited by that project to Planet Pixel Emporium: http://planetpixelemporium.com/
+- The threex.planets code is MIT-licensed. Texture attribution is preserved here; no new ownership is claimed.
+
+All assets are bundled locally. The application does not fetch these sources at runtime.
