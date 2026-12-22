@@ -86,8 +86,8 @@ export const HOME_SECTIONS: HomeSection[] = [
     index: '02',
     title: { zh: '二战经典', en: 'WWII Classics' },
     tagline: {
-      zh: '1942 年 6 月，太平洋战争的转折点：序幕交代密电、舰队与将帅，六幕对照美日双方的旗舰与舰载机',
-      en: 'June 1942, the turning point of the Pacific War — a prologue on the cipher, the fleets and their commanders, followed by six acts pairing flagships and aircraft of both sides'
+      zh: '1942 年 6 月，太平洋战争的转折点：序幕交代密电、舰队与将帅，五幕对照美日双方的旗舰与舰载机',
+      en: 'June 1942, the turning point of the Pacific War — a prologue on the cipher, the fleets and their commanders, followed by five acts pairing flagships and aircraft of both sides'
     },
     accent: '#d9a05b',
     scenes: [
@@ -95,14 +95,14 @@ export const HOME_SECTIONS: HomeSection[] = [
         id: 'midway',
         title: { zh: '中途岛海战', en: 'Battle of Midway' },
         subtitle: { zh: '1942 · 太平洋战争的转折点', en: '1942 · Turning point of the Pacific War' },
-        meta: { zh: '1942 年 6 月 · 序幕 + 六幕 · 234 秒', en: 'June 1942 · Prologue + 6 acts · 234s' },
+        meta: { zh: '1942 年 6 月 · 序幕 + 五幕 · 430.5 秒', en: 'June 1942 · Prologue + 5 acts · 430.5s' },
         blurb: {
-          zh: '序幕按史实分段：山本主力舰队（大和、长门、陆奥、凤翔与警戒舰）、南云机动部队四艘航母与护航舰、中途岛东岛机场与岸基机群（含陆航 B-17E、B-26 与低空通场展示）、美军第16/第17特混舰队各自成队，再以双方指挥官收束——双卡展示指挥官肖像与历史名照片；正片六幕：战前设伏、PBY 拂晓发现、空袭中途岛、鱼雷机悲歌、俯冲五分钟、飞龙反击与终局。',
-          en: 'Prologue in historical parts: Yamamoto’s Main Body (Yamato, Nagato, Mutsu, Hosho and escorts), Nagumo’s four carriers and their screen, Midway’s Eastern Island airfield and shore-based aircraft (including USAAF B-17Es and B-26s in low flybys), and the separate U.S. Task Forces 16 and 17 — closing on their commanders, with portrait and archival-photo cards. Then six acts: the ambush, the PBY contact at dawn, the strike on Midway, the torpedo squadrons’ sacrifice, five minutes of dive bombing, and Hiryu’s last strike.'
+          zh: '序幕按史实分段：山本主力舰队（大和、长门、陆奥、凤翔与警戒舰）、南云机动部队四艘航母与护航舰、放大重建的中途岛东岛机场与停放待命的岸基机群（F4F/F2A、SBD/TBF、B-17E/B-26、PBY 均停在机场）、美军第16/第17特混舰队各自成队，再以双方指挥官收束——双卡展示指挥官肖像与历史名照片；正片五幕：战前设伏与拂晓发现、空袭中途岛与换装两难（含陆航反击）、鱼雷机悲歌、俯冲五分钟、飞龙反击与终局。',
+          en: 'Prologue in historical parts: Yamamoto’s Main Body (Yamato, Nagato, Mutsu, Hosho and escorts), Nagumo’s four carriers and their screen, an enlarged rebuilt Eastern Island airfield with its shore-based aircraft parked at the base (F4F/F2A, SBD/TBF, B-17E/B-26 and PBY), and the separate U.S. Task Forces 16 and 17 — closing on their commanders, with portrait and archival-photo cards. Then five acts: the ambush and first contact, the strike on Midway and the rearming dilemma (with USAAF counterstrike), the torpedo squadrons’ sacrifice, five minutes of dive bombing, and Hiryu’s last strike.'
         },
         accent: '#d9a45b',
         poster: midwayPoster,
-        acts: 7
+        acts: 6
       }
     ],
     comingSoon: false

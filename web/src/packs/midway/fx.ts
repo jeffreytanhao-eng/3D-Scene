@@ -82,38 +82,102 @@ function splashTexture(): THREE.CanvasTexture {
   return tex
 }
 
-/** 舰尾航迹泡沫贴图：纵向拉长的白色水纹 */
+/** 舰尾航迹泡沫贴图：近端（画布下沿）为舰尾翻腾白沫，远端为渐隐的 V 形开尔文尾迹 */
 export function makeWakeTexture(): THREE.CanvasTexture {
-  const w = 128
-  const h = 512
+  const w = 256
+  const h = 1024
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
   const ctx = canvas.getContext('2d')!
   ctx.clearRect(0, 0, w, h)
-  const grad = ctx.createLinearGradient(0, 0, 0, h)
-  grad.addColorStop(0, 'rgba(255,255,255,0.75)')
-  grad.addColorStop(0.35, 'rgba(240,248,255,0.42)')
-  grad.addColorStop(1, 'rgba(240,248,255,0)')
-  ctx.fillStyle = grad
+  // 画布下沿贴近舰尾，上沿为舰后远端
+  const Y = (d: number): number => h * (1 - d)
+  let seed = 19420604
+  const rnd = (): number => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  const foam = (x: number, y: number, rx: number, ry: number, a: number): void => {
+    ctx.beginPath()
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+    ctx.fillStyle = `rgba(232,244,255,${a.toFixed(3)})`
+    ctx.fill()
+  }
+
+  // 舰尾近端的翻腾白沫
+  for (let i = 0; i < 80; i += 1) {
+    const d = Math.pow(rnd(), 2.4) * 0.24
+    const spread = w * (0.05 + d * 0.62)
+    const x = w / 2 + (rnd() - 0.5) * 2 * spread
+    const r = 2.0 + rnd() * 5.2 * (1 - d * 2.2)
+    foam(x, Y(d), r * 1.25, r * (0.7 + rnd() * 0.7), 0.09 + rnd() * 0.3 * (1 - d * 2.6))
+  }
+
+  // 船尾螺旋桨搅拌出的中心尾流带
+  const center = ctx.createLinearGradient(0, Y(0), 0, Y(0.58))
+  center.addColorStop(0, 'rgba(228,242,255,0.52)')
+  center.addColorStop(0.35, 'rgba(214,234,252,0.2)')
+  center.addColorStop(1, 'rgba(200,226,248,0)')
+  ctx.fillStyle = center
   ctx.beginPath()
-  ctx.moveTo(w * 0.34, 0)
-  ctx.lineTo(w * 0.66, 0)
-  ctx.lineTo(w * 0.96, h)
-  ctx.lineTo(w * 0.04, h)
+  ctx.moveTo(w / 2 - w * 0.055, Y(0))
+  ctx.lineTo(w / 2 + w * 0.055, Y(0))
+  ctx.lineTo(w / 2 + w * 0.22, Y(0.56))
+  ctx.lineTo(w / 2 - w * 0.22, Y(0.56))
   ctx.closePath()
   ctx.fill()
-  // 横向泡沫条带
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)'
-  ctx.lineWidth = 2
-  for (let i = 0; i < 26; i += 1) {
-    const y = (h / 26) * i
-    const half = w * (0.3 + 0.16 * (i / 26))
-    ctx.beginPath()
-    ctx.moveTo(w / 2 - half, y)
-    ctx.lineTo(w / 2 + half, y)
-    ctx.stroke()
+
+  // 两侧 V 形开尔文尾迹臂与断续泡沫
+  for (const side of [-1, 1] as const) {
+    const sx = w / 2 + side * w * 0.035
+    const ex = w / 2 + side * w * 0.43
+    const curve = (t: number): { x: number; y: number } => ({
+      x: sx + (ex - sx) * Math.pow(t, 1.25),
+      y: Y(t * 0.92)
+    })
+    for (const [lw, alpha] of [[18, 0.07], [10, 0.12], [4.5, 0.2]] as const) {
+      ctx.beginPath()
+      ctx.strokeStyle = `rgba(222,240,255,${alpha})`
+      ctx.lineWidth = lw
+      ctx.lineCap = 'round'
+      for (let i = 0; i <= 40; i += 1) {
+        const p = curve(i / 40)
+        if (i === 0) ctx.moveTo(p.x, p.y)
+        else ctx.lineTo(p.x, p.y)
+      }
+      ctx.stroke()
+    }
+    for (let i = 0; i < 50; i += 1) {
+      const t = Math.pow(rnd(), 1.35) * 0.9
+      const p = curve(t)
+      const jitter = (rnd() - 0.5) * (4 + t * 16)
+      const r = 1.2 + rnd() * 3.8 * (1 - t * 0.45)
+      foam(p.x + jitter, p.y + (rnd() - 0.5) * 4, r * 1.7, r * 0.75, (0.08 + rnd() * 0.24) * (1 - t * 0.65))
+    }
   }
+
+  // 尾流内部细碎浪花
+  for (let i = 0; i < 130; i += 1) {
+    const d = rnd() * 0.86
+    const half = w * (0.05 + d * 0.36)
+    const x = w / 2 + (rnd() - 0.5) * 2 * half
+    const r = 0.8 + rnd() * 2.2
+    foam(x, Y(d), r * 2.0, r * 0.65, (0.05 + rnd() * 0.14) * (1 - d * 0.7))
+  }
+
+  // 整体纵向渐隐：近端实、远端完全消失
+  const fade = ctx.createLinearGradient(0, Y(0), 0, Y(1))
+  fade.addColorStop(0, 'rgba(0,0,0,1)')
+  fade.addColorStop(0.18, 'rgba(0,0,0,0.88)')
+  fade.addColorStop(0.55, 'rgba(0,0,0,0.42)')
+  fade.addColorStop(0.85, 'rgba(0,0,0,0.1)')
+  fade.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.fillStyle = fade
+  ctx.fillRect(0, 0, w, h)
+  ctx.globalCompositeOperation = 'source-over'
+
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
   return tex

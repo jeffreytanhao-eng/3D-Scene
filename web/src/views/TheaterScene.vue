@@ -250,17 +250,28 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-/** 背景音选择：内置任务场景沿用原有规则，场景包按自身声明，缺省回落到全局背景音 */
-function sceneMusicTrack(id?: string): MusicTrack {
+/** 背景音选择：内置任务场景沿用原有规则，场景包按自身声明（支持按幕覆盖），缺省回落到全局背景音 */
+function sceneMusicTrack(id?: string, act?: string): MusicTrack {
   if (id === 'apollo11') return 'mission'
   if (id === 'tianwen1') return 'mars'
   const scenePack = id ? getPack(id) : undefined
   if (!scenePack || scenePack.builtin) return 'ambient'
+  if (act && scenePack.audio?.stepTracks?.[act]) return scenePack.audio.stepTracks[act]
   return scenePack.audio?.track ?? 'ambient'
 }
 
+let activeMusicTrack: MusicTrack = sceneMusicTrack(definition?.id, sceneAct.value)
+
+watch(sceneAct, () => {
+  if (!definition || transitioning) return
+  const next = sceneMusicTrack(definition.id, sceneAct.value)
+  if (next === activeMusicTrack) return
+  activeMusicTrack = next
+  playTrack(next, 700)
+})
+
 onMounted(() => {
-  playTrack(sceneMusicTrack(definition?.id), enteredByTransition ? 250 : 900)
+  playTrack(activeMusicTrack, enteredByTransition ? 250 : 900)
   if (enteredByTransition) {
     fadeIn.value = true
     window.clearTimeout(fadeInTimer)

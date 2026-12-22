@@ -130,7 +130,7 @@ function curveOf(points: [number, number, number][]): THREE.CatmullRomCurve3 {
 }
 
 /**
- * 中途岛海战 3D 舞台：海天环境、双方舰队、六幕分镜动画与镜头编排。
+ * 中途岛海战 3D 舞台：海天环境、双方舰队、五幕分镜动画与镜头编排。
  * 所有模型按 1 单位 ≈ 10 米归一，航母舰艏与飞机机头均朝 +Z，便于统一使用 lookAt。
  */
 export class MidwayScene implements SceneRuntime {
@@ -158,11 +158,14 @@ export class MidwayScene implements SceneRuntime {
   private islandEmit = 0
   private flags = new Set<string>()
   private actData: Record<string, any> = {}
+  /** 镜头硬切标记：序幕换段/换幕时由适配器直接切到新机位，避免镜头横跨海面 */
+  cameraCut = false
   private wakes: THREE.Mesh[] = []
   private envTarget: THREE.WebGLRenderTarget | null = null
   private wakeMat: THREE.MeshBasicMaterial | null = null
   private islandMats: THREE.Material[] = []
   private islandFires: THREE.Mesh[] = []
+  private airfieldMats: THREE.Material[] = []
   private readonly pickRay = new THREE.Raycaster()
 
   constructor(private scene: THREE.Scene) {
@@ -178,7 +181,8 @@ export class MidwayScene implements SceneRuntime {
     this.wakeMat = new THREE.MeshBasicMaterial({
       map: this.fx.getWakeTexture(),
       transparent: true,
-      opacity: 0.4,
+      opacity: 0.58,
+      color: 0xdcebfa,
       depthWrite: false
     })
     SHIP_KEYS.forEach((key, index) => {
@@ -188,10 +192,11 @@ export class MidwayScene implements SceneRuntime {
       const body = shipInstances[index]
       root.add(body)
       const len = SHIP_LENGTH[key]
-      const wakeGeo = new THREE.PlaneGeometry(2.8, 16, 1, 1)
+      const wakeLen = len * 1.45
+      const wakeGeo = new THREE.PlaneGeometry(len * 0.85, wakeLen, 1, 1)
       const wake = new THREE.Mesh(wakeGeo, this.wakeMat!)
       wake.rotation.x = -Math.PI / 2
-      wake.position.set(0, 0.04, -len / 2 - 7.2)
+      wake.position.set(0, 0.04, -len / 2 - wakeLen / 2 + 1.2)
       wake.raycast = () => {}
       root.add(wake)
       root.userData.targetId = key
@@ -215,10 +220,11 @@ export class MidwayScene implements SceneRuntime {
       const body = fleetInstances[index]
       root.add(body)
       const len = FLEET_LENGTH[def.key]
-      const wakeGeo = new THREE.PlaneGeometry(Math.max(1.5, len * 0.11), len * 0.72, 1, 1)
+      const wakeLen = len * 1.4
+      const wakeGeo = new THREE.PlaneGeometry(len * 0.75, wakeLen, 1, 1)
       const wake = new THREE.Mesh(wakeGeo, this.wakeMat!)
       wake.rotation.x = -Math.PI / 2
-      wake.position.set(0, 0.04, -len / 2 - len * 0.72 * 0.45)
+      wake.position.set(0, 0.04, -len / 2 - wakeLen / 2 + 1.0)
       wake.raycast = () => {}
       root.add(wake)
       root.userData.targetId = FLEET_TARGET[def.id] ?? def.id
@@ -248,7 +254,7 @@ export class MidwayScene implements SceneRuntime {
     this.setPhase(phase)
   }
 
-  /** 中途岛环礁的简化远景（仅第三幕正面出现，其余幕作远景氛围） */
+  /** 中途岛环礁的简化远景（仅第二幕正面出现，其余幕作远景氛围） */
   private buildIsland(): void {
     const island = new THREE.Group()
     island.position.set(-46, 0, 34)
@@ -260,7 +266,7 @@ export class MidwayScene implements SceneRuntime {
     }
     const sand = new THREE.MeshStandardMaterial({ color: 0xd8c9a3, roughness: 0.95, metalness: 0 })
     const grass = new THREE.MeshStandardMaterial({ color: 0x5f7350, roughness: 0.9 })
-    const water = new THREE.MeshStandardMaterial({ color: 0x2e7f96, roughness: 0.25, metalness: 0.1 })
+    const water = new THREE.MeshStandardMaterial({ color: 0x0c3d6c, roughness: 0.25, metalness: 0.1 })
     const runway = new THREE.MeshStandardMaterial({ color: 0x8f8a7e, roughness: 0.9 })
     const dark = new THREE.MeshStandardMaterial({ color: 0x555b5c, roughness: 0.8 })
 
@@ -283,7 +289,7 @@ export class MidwayScene implements SceneRuntime {
       const box = add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), dark))
       box.position.set(x, 0.1 + h / 2, z)
     }
-    // 油库 / 机库火光（第三幕点亮）
+    // 油库 / 机库火光（第二幕点亮）
     for (const [x, z] of [[2.4, 1.6], [1.2, -0.4], [3.1, 0.6]] as [number, number][]) {
       const fire = new THREE.Mesh(
         new THREE.SphereGeometry(0.34, 10, 8),
@@ -306,89 +312,443 @@ export class MidwayScene implements SceneRuntime {
     this.scene.add(island)
   }
 
-  /** 序幕专用中途岛东岛机场沙盘：跑道、机库、油库与岸滩，仅在序幕“中途岛美军”分镜出现 */
+  /**
+   * 序幕专用中途岛东岛机场：按 1 单位 = 10 米重建完整岛屿（陆地约 1.6 km × 1.1 km）。
+   * 包含泻湖浅滩、沙滩/草地贴图、三条交叉跑道、滑行道、停机坪、机库、营房、油库、塔台、
+   * 岸防高炮、棕榈与水上飞机坡道；所有岸基飞机均停放于机场，不安排起飞或飞行表演。
+   */
   private buildAirfield(): void {
     const g = new THREE.Group()
     g.visible = false
     g.name = 'midwayAirfield'
-    // 示意沙盘：按 0.68 缩到 170 m × 250 m 左右，让岸基飞机在镜头里清晰可辨（仍保持约 1 单位 = 10 米的机身比例）
-    g.scale.setScalar(0.68)
     // 抬高到海面以上，避免近裁面 0.001 时与海面深度冲突导致沙岛/跑道被海面遮住
     g.position.y = 0.55
-    const add = (mesh: THREE.Mesh): THREE.Mesh => {
+
+    const canvasTex = (w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture => {
+      const c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      const ctx = c.getContext('2d')!
+      draw(ctx)
+      const tex = new THREE.CanvasTexture(c)
+      tex.colorSpace = THREE.SRGBColorSpace
+      tex.wrapS = THREE.RepeatWrapping
+      tex.wrapT = THREE.RepeatWrapping
+      tex.anisotropy = 8
+      return tex
+    }
+    const speckle = (ctx: CanvasRenderingContext2D, w: number, h: number, count: number, colors: string[], alpha: number, maxR: number): void => {
+      for (let i = 0; i < count; i += 1) {
+        ctx.globalAlpha = alpha * (0.45 + Math.random() * 0.55)
+        ctx.fillStyle = colors[Math.floor(Math.random() * colors.length)]
+        const r = 0.6 + Math.random() * maxR
+        ctx.beginPath()
+        ctx.ellipse(Math.random() * w, Math.random() * h, r, r * (0.45 + Math.random() * 0.75), Math.random() * Math.PI, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.globalAlpha = 1
+    }
+
+    const sandTex = canvasTex(256, 256, (ctx) => {
+      ctx.fillStyle = '#cdbd94'
+      ctx.fillRect(0, 0, 256, 256)
+      speckle(ctx, 256, 256, 900, ['#b9a97e', '#dfd2ae', '#a89974', '#c4b38b'], 0.28, 2.2)
+    })
+    const grassTex = canvasTex(256, 256, (ctx) => {
+      ctx.fillStyle = '#5d7049'
+      ctx.fillRect(0, 0, 256, 256)
+      speckle(ctx, 256, 256, 1400, ['#4b5f3b', '#6f8254', '#7c7a52', '#435534', '#68784b'], 0.34, 3.0)
+    })
+    grassTex.repeat.set(0.08, 0.08)
+    const runwayTex = canvasTex(256, 1024, (ctx) => {
+      const grad = ctx.createLinearGradient(0, 0, 256, 0)
+      grad.addColorStop(0, '#4d4a44')
+      grad.addColorStop(0.5, '#5a574f')
+      grad.addColorStop(1, '#494641')
+      ctx.fillStyle = grad
+      ctx.fillRect(0, 0, 256, 1024)
+      speckle(ctx, 256, 1024, 2400, ['#3f3c37', '#66625a', '#55514a'], 0.24, 2.0)
+      for (let i = 0; i < 28; i += 1) {
+        ctx.globalAlpha = 0.05 + Math.random() * 0.05
+        ctx.fillStyle = '#252320'
+        ctx.fillRect(108 + Math.random() * 38, 120 + Math.random() * 720, 5 + Math.random() * 14, 40 + Math.random() * 120)
+      }
+      ctx.globalAlpha = 1
+      ctx.fillStyle = '#d8d2c0'
+      ctx.fillRect(10, 0, 6, 1024)
+      ctx.fillRect(240, 0, 6, 1024)
+      for (let y = 14; y < 1024; y += 84) ctx.fillRect(124, y, 8, 44)
+      for (const y0 of [4, 994]) {
+        for (let i = 0; i < 6; i += 1) ctx.fillRect(32 + i * 34, y0, 18, 26)
+      }
+    })
+    const concreteTex = canvasTex(256, 256, (ctx) => {
+      ctx.fillStyle = '#777268'
+      ctx.fillRect(0, 0, 256, 256)
+      speckle(ctx, 256, 256, 700, ['#666157', '#857f73', '#6e695f'], 0.26, 2.4)
+      ctx.strokeStyle = 'rgba(40,38,34,0.35)'
+      ctx.lineWidth = 2
+      for (let i = 0; i <= 4; i += 1) {
+        ctx.beginPath()
+        ctx.moveTo(i * 64, 0)
+        ctx.lineTo(i * 64, 256)
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.moveTo(0, i * 64)
+        ctx.lineTo(256, i * 64)
+        ctx.stroke()
+      }
+    })
+    concreteTex.repeat.set(0.25, 0.25)
+
+    const sandMat = new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.96, metalness: 0 })
+    const grassMat = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.94, metalness: 0 })
+    const grassDarkMat = new THREE.MeshStandardMaterial({ color: 0x526747, roughness: 0.95 })
+    const grassLightMat = new THREE.MeshStandardMaterial({ color: 0x6f7f57, roughness: 0.95 })
+    const reefMat = new THREE.MeshStandardMaterial({ color: 0x15557a, roughness: 0.35, metalness: 0.05, transparent: true, opacity: 0.42, depthWrite: false })
+    const shallowMat = new THREE.MeshStandardMaterial({ color: 0x1e6f96, roughness: 0.3, metalness: 0.04, transparent: true, opacity: 0.36, depthWrite: false })
+    const runwayMat = new THREE.MeshStandardMaterial({ map: runwayTex, roughness: 0.88, metalness: 0.04 })
+    const apronMat = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.9, metalness: 0.02 })
+    const taxiMat = new THREE.MeshStandardMaterial({ color: 0x5f5c55, roughness: 0.93 })
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x95845f, roughness: 0.97 })
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x716c61, roughness: 0.86, metalness: 0.06 })
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.84, metalness: 0.1 })
+    const tinMat = new THREE.MeshStandardMaterial({ color: 0x858985, roughness: 0.58, metalness: 0.32 })
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x2c3235, roughness: 0.82, metalness: 0.08 })
+    const tankMat = new THREE.MeshStandardMaterial({ color: 0x9a9d98, roughness: 0.64, metalness: 0.26 })
+    const revetMat = new THREE.MeshStandardMaterial({ color: 0xa58f6a, roughness: 0.97 })
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6f5a41, roughness: 0.95 })
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f5f38, roughness: 0.88 })
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x4b633e, roughness: 0.94 })
+    const mats: THREE.Material[] = [
+      sandMat, grassMat, grassDarkMat, grassLightMat, reefMat, shallowMat, runwayMat, apronMat,
+      taxiMat, roadMat, wallMat, roofMat, tinMat, darkMat, tankMat, revetMat, trunkMat, leafMat, bushMat
+    ]
+    this.airfieldMats = mats
+
+    const shapeOf = (rx: number, rz: number): THREE.Shape => {
+      const s = new THREE.Shape()
+      const steps = 96
+      for (let i = 0; i <= steps; i += 1) {
+        const a = (i / steps) * Math.PI * 2
+        const wob = 1 + 0.045 * Math.sin(3 * a + 0.4) + 0.028 * Math.sin(5 * a - 1.2) + 0.018 * Math.cos(9 * a + 0.7)
+        const x = Math.cos(a) * rx * wob
+        const z = Math.sin(a) * rz * wob
+        if (i === 0) s.moveTo(x, z)
+        else s.lineTo(x, z)
+      }
+      return s
+    }
+    const flatShape = (rx: number, rz: number, y: number, mat: THREE.Material): THREE.Mesh => {
+      const geo = new THREE.ShapeGeometry(shapeOf(rx, rz))
+      geo.rotateX(-Math.PI / 2)
+      const mesh = new THREE.Mesh(geo, mat)
+      mesh.position.y = y
       g.add(mesh)
       return mesh
     }
-    const sand = new THREE.MeshStandardMaterial({ color: 0xcfc09a, roughness: 0.95, metalness: 0 })
-    const grass = new THREE.MeshStandardMaterial({ color: 0x5f7350, roughness: 0.92, metalness: 0 })
-    const shallow = new THREE.MeshStandardMaterial({ color: 0x2b6f8c, roughness: 0.35, metalness: 0.05, transparent: true, opacity: 0.32, depthWrite: false })
-    const runway = new THREE.MeshStandardMaterial({ color: 0x726d62, roughness: 0.92, metalness: 0 })
-    const strip = new THREE.MeshStandardMaterial({ color: 0x4d4a44, roughness: 0.94, metalness: 0 })
-    const dark = new THREE.MeshStandardMaterial({ color: 0x4a5052, roughness: 0.82, metalness: 0.05 })
-    const roof = new THREE.MeshStandardMaterial({ color: 0x775843, roughness: 0.88, metalness: 0 })
+    // 环礁浅滩与沙滩（不规则岛形，面积较早期放大约一倍，为机场外围留出成片林地）
+    flatShape(154, 106, 0.025, reefMat)
+    flatShape(136, 92, 0.04, shallowMat)
+    const sandGeo = new THREE.ExtrudeGeometry(shapeOf(114, 74), {
+      depth: 0.32, bevelEnabled: true, bevelSize: 0.16, bevelThickness: 0.1, bevelSegments: 2, curveSegments: 1
+    })
+    sandGeo.rotateX(-Math.PI / 2)
+    sandGeo.computeBoundingBox()
+    const sandBounds = sandGeo.boundingBox!
+    const landHeight = sandBounds.max.y - sandBounds.min.y
+    sandGeo.translate(0, -sandBounds.min.y, 0)
+    const sandMesh = new THREE.Mesh(sandGeo, sandMat)
+    sandMesh.position.y = 0.05
+    g.add(sandMesh)
+    const surf = 0.05 + landHeight
+    g.userData.surfaceY = surf
 
-    const shoal = add(new THREE.Mesh(new THREE.CircleGeometry(1, 56), shallow))
-    shoal.rotation.x = -Math.PI / 2
-    shoal.scale.set(34, 46, 1)
-    shoal.position.y = 0.03
-
-    const land = add(new THREE.Mesh(new THREE.CircleGeometry(1, 56), sand))
-    land.rotation.x = -Math.PI / 2
-    land.scale.set(25, 37, 1)
-    land.position.y = 0.1
-
-    for (const [x, z, rx, rz] of [[-10, -12, 10, 15], [11, 6, 9, 17], [-8, 17, 9, 10], [2, -23, 12, 8]] as [number, number, number, number][]) {
-      const patch = add(new THREE.Mesh(new THREE.CircleGeometry(1, 28), grass))
-      patch.rotation.x = -Math.PI / 2
-      patch.scale.set(rx, rz, 1)
-      patch.position.set(x, 0.14, z)
+    const grassGeo = new THREE.ShapeGeometry(shapeOf(104, 64))
+    grassGeo.rotateX(-Math.PI / 2)
+    const grassMesh = new THREE.Mesh(grassGeo, grassMat)
+    grassMesh.position.y = surf + 0.04
+    g.add(grassMesh)
+    for (const [x, z, rx, rz, mat] of [
+      [-46, -30, 18, 9, grassDarkMat], [36, -34, 20, 10, grassLightMat], [-18, 42, 20, 7, grassDarkMat],
+      [44, 26, 14, 10, grassLightMat], [-62, 8, 11, 18, grassDarkMat], [2, -42, 24, 8, grassLightMat],
+      // 林地林下地被，压暗成片树林的底色
+      [-76, -32, 14, 10, grassDarkMat], [-76, 20, 13, 11, grassDarkMat], [-54, 45, 10, 6, grassDarkMat],
+      [6, -57, 25, 5, grassDarkMat], [66, -34, 18, 11, grassDarkMat], [80, 18, 12, 12, grassDarkMat],
+      [28, 55, 16, 5, grassDarkMat], [46, 46, 9, 4, grassDarkMat]
+    ] as [number, number, number, number, THREE.Material][]) {
+      const geo = new THREE.CircleGeometry(1, 28)
+      geo.rotateX(-Math.PI / 2)
+      const patch = new THREE.Mesh(geo, mat)
+      patch.position.set(x, surf + 0.07, z)
+      patch.scale.set(rx, 1, rz)
+      g.add(patch)
     }
 
-    // 东岛主跑道（沿 +Z，供 B-17E 起飞）与斜向辅助跑道
-    const mainStrip = add(new THREE.Mesh(new THREE.PlaneGeometry(4.8, 44), runway))
-    mainStrip.rotation.x = -Math.PI / 2
-    mainStrip.position.set(0, 0.17, 0)
-    const crossGeo = new THREE.PlaneGeometry(2.6, 24)
-    crossGeo.rotateX(-Math.PI / 2)
-    const cross = add(new THREE.Mesh(crossGeo, strip))
-    cross.rotation.y = 0.58
-    cross.position.set(5.2, 0.18, -2.5)
-
-    // 跑道中线虚线
-    const dashMat = new THREE.MeshStandardMaterial({ color: 0xd9d3c2, roughness: 0.85 })
-    for (let i = -8; i <= 8; i += 1) {
-      const dash = add(new THREE.Mesh(new THREE.PlaneGeometry(0.14, 1.5), dashMat))
-      dash.rotation.x = -Math.PI / 2
-      dash.position.set(0, 0.19, i * 2.4)
+    const strip = (x: number, z: number, w: number, d: number, rot: number, mat: THREE.Material, y: number): THREE.Mesh => {
+      const geo = new THREE.PlaneGeometry(w, d)
+      geo.rotateX(-Math.PI / 2)
+      const mesh = new THREE.Mesh(geo, mat)
+      mesh.position.set(x, y, z)
+      mesh.rotation.y = rot
+      g.add(mesh)
+      return mesh
     }
 
-    // 机库与营房
-    const hangars: [number, number, number, number, number][] = [
-      [-12, -8, 4.4, 7.2, 1.8], [-13, 2, 3.6, 5.6, 1.6], [12.5, -12, 3.8, 6.4, 1.7],
-      [13, 14, 3.4, 5.2, 1.5], [-10, 22, 3.2, 4.6, 1.4]
+    // 停机坪、滑行道与道路（机场整体收缩，让岛屿显得更宽阔）
+    // 各层地面保持足够高差，避免相机拉远后深度冲突闪烁（跑道交叉处也错开高度）
+    strip(-35, -2, 36, 38, 0, apronMat, surf + 0.1)
+    strip(30, 2, 30, 26, 0, apronMat, surf + 0.1)
+    strip(21, 37, 26, 16, 0, apronMat, surf + 0.09)
+    strip(-42, 35, 16, 14, 0, apronMat, surf + 0.09)
+    strip(-9, 0, 2.4, 92, 0, taxiMat, surf + 0.14)
+    strip(10, 0, 2.0, 78, 0, taxiMat, surf + 0.14)
+    strip(-18, -16, 18, 2.0, 0, taxiMat, surf + 0.145)
+    strip(-27, 12, 18, 2.0, 0, taxiMat, surf + 0.145)
+    strip(27, 22, 2.0, 15, 0, taxiMat, surf + 0.145)
+    strip(-30, 27, 1.7, 22, 0.25, roadMat, surf + 0.12)
+    strip(28, 26, 2.0, 15, 0.1, roadMat, surf + 0.12)
+    strip(-52, 9, 9, 1.6, 0.1, roadMat, surf + 0.12)
+    strip(54, 35, 1.8, 38, 0.59, roadMat, surf + 0.12)
+
+    // 三条交叉跑道（主跑道沿南北 + 两条斜向跑道，形成东岛三角跑道布局；长度与宽度略收小）
+    strip(0, 0, 5.2, 96, 0, runwayMat, surf + 0.18)
+    strip(4, 4, 4.0, 80, Math.PI / 3, runwayMat, surf + 0.16)
+    strip(-6, 2, 3.4, 72, -Math.PI / 3, runwayMat, surf + 0.2)
+
+    const roofShape = (w: number, roofH: number): THREE.Shape => {
+      const s = new THREE.Shape()
+      s.moveTo(-w / 2, 0)
+      s.lineTo(w / 2, 0)
+      s.lineTo(0, roofH)
+      s.closePath()
+      return s
+    }
+    const addBuilding = (
+      x: number, z: number, w: number, d: number, h: number, roofH: number, rot: number,
+      wall: THREE.Material, roof: THREE.Material, door = true
+    ): void => {
+      const grp = new THREE.Group()
+      grp.position.set(x, surf + 0.02, z)
+      grp.rotation.y = rot
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wall)
+      body.position.y = h / 2
+      grp.add(body)
+      const roofGeo = new THREE.ExtrudeGeometry(roofShape(w + 0.5, roofH), { depth: d + 0.6, bevelEnabled: false })
+      roofGeo.translate(0, 0, -(d + 0.6) / 2)
+      const roofMesh = new THREE.Mesh(roofGeo, roof)
+      roofMesh.position.y = h
+      grp.add(roofMesh)
+      if (door) {
+        const doorMesh = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(d * 0.62, w * 0.72), h * 0.68), darkMat)
+        doorMesh.position.set(w / 2 + 0.025, h * 0.4, 0)
+        doorMesh.rotation.y = Math.PI / 2
+        grp.add(doorMesh)
+      }
+      g.add(grp)
+    }
+
+    // 西侧主机库群、东侧机库与营房
+    addBuilding(-57, -18, 7.2, 14, 2.1, 1.1, 0, wallMat, roofMat)
+    addBuilding(-56, 3, 6.4, 11, 1.9, 1.0, 0, wallMat, roofMat)
+    addBuilding(-54, 21, 6.0, 9, 1.7, 0.9, 0, wallMat, roofMat)
+    addBuilding(50, 20, 5.6, 9, 1.6, 0.85, Math.PI, wallMat, roofMat)
+    for (const [x, z, w, d, rot] of [
+      [59, -8, 3.0, 4.4, Math.PI], [59, -1, 3.0, 4.4, Math.PI], [59, 6, 3.0, 4.0, Math.PI], [58, 12, 2.8, 3.8, Math.PI],
+      [65, -4, 2.8, 4.0, Math.PI], [65, 3, 2.8, 4.0, Math.PI],
+      [-26, 31, 2.6, 3.8, 0.35], [-20, 34, 2.6, 3.8, 0.35], [-14, 37, 2.4, 3.6, 0.35],
+      [-24, 38, 2.4, 3.6, 0.35], [-18, 41, 2.4, 3.4, 0.35], [-12, 43, 2.2, 3.2, 0.35]
+    ] as [number, number, number, number, number][]) {
+      addBuilding(x, z, w, d, 0.95, 0.5, rot, tinMat, roofMat, false)
+    }
+
+    // 塔台与无线电桅杆
+    const tower = new THREE.Group()
+    tower.position.set(-18, surf + 0.05, -16)
+    const towerBase = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.9, 2.6), wallMat)
+    towerBase.position.y = 0.95
+    tower.add(towerBase)
+    const towerCab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.3, 2.4), wallMat)
+    towerCab.position.y = 2.55
+    tower.add(towerCab)
+    const towerGlass = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.56, 2.48), darkMat)
+    towerGlass.position.y = 2.72
+    tower.add(towerGlass)
+    const towerRoof = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.3, 2.9), roofMat)
+    towerRoof.position.y = 3.35
+    tower.add(towerRoof)
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 4.2, 6), darkMat)
+    mast.position.y = 5.4
+    tower.add(mast)
+    const crossbar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.08), darkMat)
+    crossbar.position.y = 6.7
+    tower.add(crossbar)
+    g.add(tower)
+
+    // 油库群、防火堤与泵房
+    const tankSpecs: [number, number, number, number][] = [
+      [-44, 31, 1.9, 1.5], [-39, 31, 1.9, 1.5], [-44, 36.5, 1.7, 1.4], [-39, 36.5, 1.7, 1.4], [-41.5, 41, 1.5, 1.25]
     ]
-    for (const [x, z, w, d, h] of hangars) {
-      const body = add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), dark))
-      body.position.set(x, 0.16 + h / 2, z)
-      const top = add(new THREE.Mesh(new THREE.BoxGeometry(w * 1.04, 0.28, d * 1.04), roof))
-      top.position.set(x, 0.16 + h + 0.12, z)
+    for (const [x, z, r, h] of tankSpecs) {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 18), tankMat)
+      tank.position.set(x, surf + 0.1 + h / 2, z)
+      g.add(tank)
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.98, 0.12, 5, 18), darkMat)
+      rim.rotation.x = Math.PI / 2
+      rim.position.set(x, surf + 0.1 + h * 0.72, z)
+      g.add(rim)
+    }
+    for (const [x, z, w, d] of [[-41.5, 28.2, 16, 0.6], [-41.5, 45.2, 16, 0.6], [-48.8, 36.7, 0.6, 17.6], [-34.2, 36.7, 0.6, 17.6]] as [number, number, number, number][]) {
+      const berm = new THREE.Mesh(new THREE.BoxGeometry(w, 0.45, d), revetMat)
+      berm.position.set(x, surf + 0.22, z)
+      g.add(berm)
+    }
+    addBuilding(-33, 43, 2.4, 2.8, 1.1, 0.45, 0, wallMat, tinMat, true)
+
+    // 岸防高炮与飞机掩体
+    const addAa = (x: number, z: number): void => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.27, 6, 20), revetMat)
+      ring.rotation.x = -Math.PI / 2
+      ring.position.set(x, surf + 0.24, z)
+      g.add(ring)
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 0.45, 10), darkMat)
+      base.position.set(x, surf + 0.25, z)
+      g.add(base)
+      const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 2.0, 8), darkMat)
+      gun.position.set(x, surf + 0.9, z)
+      gun.rotation.x = 1.05
+      g.add(gun)
+    }
+    for (const [x, z] of [[-16, -28], [36, -34], [44, 42], [-30, 24], [16, 18]] as [number, number][]) addAa(x, z)
+    for (const [x, z, rot] of [[-31, -8, 0.4], [-26, -3, 2.4], [-32, 3, 1.2], [-22, 6, 0.2], [-34, 11, 2.8], [-27, 10, 0.75]] as [number, number, number][]) {
+      const wall = new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.3, 5, 18, Math.PI * 1.15), revetMat)
+      wall.rotation.x = -Math.PI / 2
+      wall.rotation.z = rot
+      wall.position.set(x, surf + 0.2, z)
+      g.add(wall)
     }
 
-    // 油库与塔台
-    for (const [x, z, r, h] of [[-17, 12, 1.5, 1.1], [-17, 16.5, 1.5, 1.1], [-13.4, 14, 1.2, 0.95]] as [number, number, number, number][]) {
-      const tank = add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 16), dark))
-      tank.position.set(x, 0.16 + h / 2, z)
+    // 成片热带树林：树干与树冠用 InstancedMesh，控制绘制开销
+    const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 })
+    const canopyMat2 = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.93, metalness: 0 })
+    const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x5d4934, roughness: 0.96 })
+    this.airfieldMats.push(canopyMat, canopyMat2, treeTrunkMat)
+    let treeSeed = 19420604
+    const treeRnd = (): number => {
+      treeSeed = (treeSeed * 1664525 + 1013904223) >>> 0
+      return treeSeed / 4294967296
     }
-    const towerBase = add(new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.4, 1.3), dark))
-    towerBase.position.set(9.5, 1.3, 4)
-    const towerTop = add(new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.8, 2.1), roof))
-    towerTop.position.set(9.5, 2.8, 4)
+    const groveDefs: [number, number, number, number, number][] = [
+      [-76, -32, 13, 9, 32], [-76, 20, 12, 10, 30], [-54, 45, 9, 5, 18],
+      [6, -57, 24, 4.4, 26], [66, -34, 17, 10, 30], [80, 18, 11, 11, 30],
+      [28, 55, 15, 4.4, 16], [46, 46, 8, 3.5, 10]
+    ]
+    const forest: {
+      x: number; z: number; s: number; h: number; rot: number
+      sx: number; sy: number; sz: number; color: THREE.Color
+      second: boolean; ox: number; oz: number
+    }[] = []
+    for (const [gx, gz, rx, rz, count] of groveDefs) {
+      let placed = 0
+      let tries = 0
+      while (placed < count && tries < count * 12) {
+        tries += 1
+        const a = treeRnd() * Math.PI * 2
+        const r = Math.sqrt(treeRnd())
+        const x = gx + Math.cos(a) * rx * r
+        const z = gz + Math.sin(a) * rz * r
+        if ((x / 100) ** 2 + (z / 60.5) ** 2 > 1) continue
+        const s = 0.78 + treeRnd() * 0.62
+        const h = 1.7 + s * 1.35
+        forest.push({
+          x, z, s, h,
+          rot: treeRnd() * Math.PI * 2,
+          sx: (1.25 + treeRnd() * 0.55) * s,
+          sy: (0.95 + treeRnd() * 0.5) * s,
+          sz: (1.25 + treeRnd() * 0.55) * s,
+          color: new THREE.Color().setHSL(0.27 + treeRnd() * 0.075, 0.24 + treeRnd() * 0.12, 0.16 + treeRnd() * 0.12),
+          second: treeRnd() < 0.72,
+          ox: (treeRnd() - 0.5) * 1.6 * s,
+          oz: (treeRnd() - 0.5) * 1.6 * s
+        })
+        placed += 1
+      }
+    }
+    const dummy = new THREE.Object3D()
+    const treeBase = surf + 0.055
+    const forestTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.24, 1, 6), treeTrunkMat, forest.length)
+    const canopyGeo = new THREE.IcosahedronGeometry(1, 1)
+    const canopyA = new THREE.InstancedMesh(canopyGeo, canopyMat, forest.length)
+    const secondTrees = forest.filter((t) => t.second)
+    const canopyB = new THREE.InstancedMesh(canopyGeo, canopyMat2, secondTrees.length)
+    forest.forEach((t, i) => {
+      dummy.position.set(t.x, treeBase + t.h / 2, t.z)
+      dummy.rotation.set(0, t.rot, 0)
+      dummy.scale.set(t.s, t.h, t.s)
+      dummy.updateMatrix()
+      forestTrunks.setMatrixAt(i, dummy.matrix)
+      dummy.position.set(t.x, treeBase + t.h + t.sy * 0.5, t.z)
+      dummy.rotation.set(0, t.rot, 0)
+      dummy.scale.set(t.sx, t.sy, t.sz)
+      dummy.updateMatrix()
+      canopyA.setMatrixAt(i, dummy.matrix)
+      canopyA.setColorAt(i, t.color)
+    })
+    secondTrees.forEach((t, i) => {
+      dummy.position.set(t.x + t.ox, treeBase + t.h + t.sy * 0.35 + t.s * 0.35, t.z + t.oz)
+      dummy.rotation.set(0, t.rot * 1.7, 0)
+      dummy.scale.set(t.sx * 0.7, t.sy * 0.66, t.sz * 0.7)
+      dummy.updateMatrix()
+      canopyB.setMatrixAt(i, dummy.matrix)
+      canopyB.setColorAt(i, t.color.clone().offsetHSL(0.012, 0.02, 0.045))
+    })
+    for (const mesh of [forestTrunks, canopyA, canopyB]) {
+      mesh.instanceMatrix.needsUpdate = true
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      mesh.frustumCulled = false
+      g.add(mesh)
+    }
 
-    // 沙岛方向的水上飞机坡道
-    const ramp = add(new THREE.Mesh(new THREE.PlaneGeometry(3.2, 8), strip))
-    ramp.rotation.x = -Math.PI / 2
-    ramp.rotation.z = -0.32
-    ramp.position.set(-21, 0.13, 6)
+    // 海岸棕榈与林缘灌木
+    const leafGeo = new THREE.SphereGeometry(1, 6, 4)
+    const addPalm = (x: number, z: number, scale = 1): void => {
+      const h = 2.5 * scale
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * scale, 0.16 * scale, h, 6), trunkMat)
+      trunk.position.set(x, surf + h / 2, z)
+      trunk.rotation.z = (Math.random() - 0.5) * 0.12
+      g.add(trunk)
+      for (let k = 0; k < 6; k += 1) {
+        const a = (k / 6) * Math.PI * 2 + (x + z) * 0.07
+        const leaf = new THREE.Mesh(leafGeo, leafMat)
+        leaf.scale.set(1.0 * scale, 0.1 * scale, 0.26 * scale)
+        leaf.position.set(x + Math.cos(a) * 0.62 * scale, surf + h + 0.03, z + Math.sin(a) * 0.62 * scale)
+        leaf.rotation.y = -a
+        leaf.rotation.z = 0.3
+        g.add(leaf)
+      }
+    }
+    for (const [x, z, s] of [
+      [-82, -30, 0.9], [-88, 8, 0.85], [-74, 34, 0.9], [-62, 50, 0.8], [-34, 58, 0.9], [-8, 60, 0.8],
+      [20, 60, 0.9], [48, 48, 0.85], [74, 44, 0.9], [88, 18, 0.8], [90, -8, 0.85], [74, -34, 0.9],
+      [52, -48, 0.8], [28, -52, 0.85], [-18, -58, 0.9], [-46, -50, 0.85],
+      [40, 29, 0.9], [56, 43, 0.85], [60, 54, 0.8]
+    ] as [number, number, number][]) addPalm(x, z, s)
+    const bushGeo = new THREE.IcosahedronGeometry(1, 0)
+    for (const [x, z, s] of [
+      [-84, -18, 0.85], [-86, 20, 0.8], [-66, 38, 0.7], [-40, 52, 0.8], [-14, 54, 0.75], [10, 56, 0.8],
+      [40, 50, 0.7], [62, 48, 0.8], [74, 34, 0.75], [86, 4, 0.8], [78, -22, 0.75], [58, -42, 0.8],
+      [40, -48, 0.7], [16, -54, 0.8], [-14, -56, 0.75], [-44, -44, 0.8], [-64, -42, 0.75], [-88, -4, 0.7],
+      [-66, -14, 0.7], [56, 22, 0.65]
+    ] as [number, number, number][]) {
+      const bush = new THREE.Mesh(bushGeo, bushMat)
+      bush.position.set(x, surf + 0.35 * s, z)
+      bush.scale.set(1.1 * s, 0.45 * s, 0.95 * s)
+      g.add(bush)
+    }
+
+    // 水上飞机坡道（东南岸，随扩大后的岛形外移）
+    strip(66, 58, 5.2, 18, 0, apronMat, surf - 0.02)
+    strip(66, 68, 3.4, 8, 0, taxiMat, surf - 0.12)
 
     g.userData.targetId = 'midway'
     g.updateMatrixWorld(true)
@@ -446,6 +806,7 @@ export class MidwayScene implements SceneRuntime {
     this.act = id
     this.timelineProgress = null
     this.spent = 0
+    this.cameraCut = true
     this.flags.clear()
     this.actData = {}
     this.stage.applyPalette(id)
@@ -750,7 +1111,6 @@ export class MidwayScene implements SceneRuntime {
   private setupAct(id: MidwayActId): void {
     if (id === 'prologue') this.setupPrologue()
     else if (id === 'prelude') this.setupPrelude()
-    else if (id === 'contact') this.setupContact()
     else if (id === 'firstWave') this.setupFirstWave()
     else if (id === 'torpedo') this.setupTorpedo()
     else if (id === 'dive') this.setupDive()
@@ -760,7 +1120,6 @@ export class MidwayScene implements SceneRuntime {
   private updateAct(id: MidwayActId, dt: number, p: number): void {
     if (id === 'prologue') this.updatePrologue(dt, p)
     else if (id === 'prelude') this.updatePrelude(dt, p)
-    else if (id === 'contact') this.updateContact(dt, p)
     else if (id === 'firstWave') this.updateFirstWave(dt, p)
     else if (id === 'torpedo') this.updateTorpedo(dt, p)
     else if (id === 'dive') this.updateDive(dt, p)
@@ -787,10 +1146,11 @@ export class MidwayScene implements SceneRuntime {
   }
 
   /**
-   * 序幕三种编队（1 单位 = 10 米，间距按真实编队关系示意压缩，舰艇横向展开便于看清舰型）：
+   * 序幕四种编队模式（1 单位 = 10 米，间距按真实编队关系示意压缩，舰艇横向展开便于看清舰型）：
+   * - ijnMain：山本主力部队——大和、长门、陆奥、凤翔与警戒驱逐舰
    * - ijnKido：南云机动部队——四艘航母成箱形队形，相距约 600–700 米；护卫舰艇在外圈约 1 公里展开
    * - midway：中途岛美军——单独展示东岛机场与岸基航空兵（舰船全部隐藏）
-   * - usFleet：美军两支特混舰队各自成队——TF16（企业/大黄蜂）与 TF17（约克城）相隔约 2 公里
+   * - usFleet：美军两支特混舰队各自成队——TF16（企业/大黄蜂，双航母约 1.0 公里）与 TF17（约克城），两舰队中心相隔约 1.7 公里，舰艇间距较早期拉开约 1.5 倍
    */
   private applyFleetLayout(mode: PrologueMode): void {
     for (const ship of this.ships.values()) {
@@ -806,7 +1166,7 @@ export class MidwayScene implements SceneRuntime {
       this.placeFleet('yamato', 0, -6, 0.02)
       this.placeFleet('nagato', 42, 16, 0.03)
       this.placeFleet('mutsu', -40, 18, 0.02)
-      this.placeFleet('hosho', -88, -18, 0.03)
+      this.placeFleet('hosho', -56, -18, 0.03)
       this.placeFleet('sendai', 78, -26, 0.02)
       this.placeFleet('mainDd1', -102, 44, 0.02)
       this.placeFleet('mainDd2', -38, 62, 0.03)
@@ -838,23 +1198,23 @@ export class MidwayScene implements SceneRuntime {
       this.placeFleet('kagero10', 61, 110, 0.02)
       this.placeFleet('kagero11', 0, 124, 0.02)
     } else if (mode === 'usFleet') {
-      // 第16特混舰队（中心约 -85, 25）：企业号、大黄蜂号 + 4 巡洋舰、4 驱逐舰环形屏护
-      this.placeCarrier('enterprise', -108, 4, 0.02)
-      this.placeFleet('hornet', -55, 48, 0.02)
-      this.placeFleet('neworleans1', -128, 14, 0.03)
-      this.placeFleet('neworleans2', -118, 92, 0.03)
-      this.placeFleet('pensacola', -78, -26, 0.03)
-      this.placeFleet('atlanta', -36, 30, 0.02)
-      this.placeFleet('porter1', -125, 60, 0.02)
-      this.placeFleet('porter2', -62, -40, 0.02)
-      this.placeFleet('porter3', -35, 80, 0.02)
-      this.placeFleet('porter4', -92, 106, 0.02)
-      // 第17特混舰队（中心约 90, 40，与第16特混舰队相隔约 1.8 公里）：约克城号 + 波特兰、阿斯托利亚 + 2 驱逐舰屏护
+      // 第16特混舰队（中心约 -82, 30）：企业号、大黄蜂号相距约 1.0 公里，4 巡洋舰与 4 驱逐舰在外围拉开宽广屏护圈
+      this.placeCarrier('enterprise', -121, -9, 0.02)
+      this.placeFleet('hornet', -42, 57, 0.02)
+      this.placeFleet('neworleans1', -151, 6, 0.03)
+      this.placeFleet('neworleans2', -136, 123, 0.03)
+      this.placeFleet('pensacola', -76, -54, 0.03)
+      this.placeFleet('atlanta', -13, 30, 0.02)
+      this.placeFleet('porter1', -147, 75, 0.02)
+      this.placeFleet('porter2', -52, -75, 0.02)
+      this.placeFleet('porter3', -12, 105, 0.02)
+      this.placeFleet('porter4', -97, 144, 0.02)
+      // 第17特混舰队（中心约 90, 40，与第16特混舰队相隔约 1.7 公里）：约克城号 + 波特兰、阿斯托利亚 + 2 驱逐舰，间距同步拉开
       this.placeCarrier('yorktown', 90, 40, 0.02)
-      this.placeFleet('portland', 50, -2, 0.03)
-      this.placeFleet('neworleans3', 126, -2, 0.03)
-      this.placeFleet('porter5', 60, 82, 0.02)
-      this.placeFleet('porter6', 122, 86, 0.02)
+      this.placeFleet('portland', 30, -23, 0.03)
+      this.placeFleet('neworleans3', 144, -23, 0.03)
+      this.placeFleet('porter5', 45, 103, 0.02)
+      this.placeFleet('porter6', 138, 109, 0.02)
     }
   }
 
@@ -865,10 +1225,10 @@ export class MidwayScene implements SceneRuntime {
     obj: THREE.Group; cx: number; cz: number; r: number; y: number; speed: number; phase: number; slot: number
   }[] {
     const groups = [
-      { cx: 42, cz: 62, r: 34, y: 26, speed: 0.16, phase: 0.3 }, // 东南侧
-      { cx: -46, cz: 54, r: 30, y: 30, speed: -0.15, phase: 1.9 }, // 西南侧
-      { cx: 40, cz: -26, r: 36, y: 22, speed: 0.14, phase: 3.4 }, // 东北侧（加贺/飞龙外侧）
-      { cx: -38, cz: -28, r: 32, y: 38, speed: -0.13, phase: 4.8 } // 西北侧（赤城/苍龙外侧，高空）
+      { cx: 36, cz: 48, r: 28, y: 24, speed: 0.16, phase: 0.3 }, // 东南侧（贴近镜头一侧）
+      { cx: -38, cz: 46, r: 28, y: 30, speed: -0.15, phase: 1.9 }, // 西南侧
+      { cx: 34, cz: -16, r: 30, y: 20, speed: 0.14, phase: 3.4 }, // 东北侧（加贺/飞龙外侧）
+      { cx: -36, cz: -20, r: 30, y: 36, speed: -0.13, phase: 4.8 } // 西北侧（赤城/苍龙外侧，高空）
     ]
     const list = groups.flatMap((g) =>
       [0, 1, 2].map((slot) => ({ obj: this.takePlane('zero'), ...g, slot }))
@@ -916,81 +1276,58 @@ export class MidwayScene implements SceneRuntime {
     }
   }
 
-  /** 序幕中途岛分镜的岸基机群：跑道滑跑/停机 + 环绕机场/低空通场的岸基飞机 */
-  private setupMidwayAir(): {
-    obj: THREE.Group
-    type: 'orbit' | 'parked' | 'rolling' | 'flyby'
-    r: number; y: number; speed: number; phase: number; bank: number; cz: number
-    x: number; z: number; yaw: number
-  }[] {
-    const base = { r: 0, y: 0, speed: 0, phase: 0, bank: 0, cz: 0, x: 0, z: 0, yaw: 0 }
-    const orbit = (key: PlaneKey, r: number, y: number, speed: number, phase: number, bank: number, cz = 0) => ({
-      ...base, obj: this.takePlane(key), type: 'orbit' as const, r, y, speed, phase, bank, cz
-    })
-    const parked = (key: PlaneKey, x: number, y: number, z: number, yaw: number) => ({
-      ...base, obj: this.takePlane(key), type: 'parked' as const, x, y, z, yaw
-    })
-    const rolling = (key: PlaneKey, x: number, y: number, z: number, speed: number) => ({
-      ...base, obj: this.takePlane(key), type: 'rolling' as const, x, y, z, speed
-    })
-    // 低空通场：新加入的 4 种岸基机型依次从镜头前横掠，确保看清机型
-    const flyby = (key: PlaneKey, z: number, y: number, speed: number, offset: number) => ({
-      ...base, obj: this.takePlane(key), type: 'flyby' as const, z, y, speed, phase: offset
-    })
+  /** 序幕中途岛分镜的岸基机群：全部停放在东岛机场停机坪与滑行区，不安排起飞、滑跑或空中通场 */
+  private setupMidwayAir(): { obj: THREE.Group; x: number; y: number; z: number; yaw: number }[] {
+    // 停机坪层相对地表抬高 0.09–0.10，飞机落在停机坪表面
+    const groundWorld = 0.55 + Number(this.airfield?.userData.surfaceY ?? 0.5) + 0.1
+    const parked = (key: PlaneKey, x: number, z: number, yaw: number, lift = 0) => {
+      // takePlane 会把实例标记为可见，连续取同型号时才能拿到不同实例
+      const obj = this.takePlane(key)
+      // 以模型包围盒最低点落地，不同机型机轮都能贴合停机坪/跑道面
+      obj.position.set(0, 0, 0)
+      obj.rotation.set(0, 0, 0)
+      obj.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(obj)
+      return { obj, x, y: groundWorld + lift - box.min.y, z, yaw }
+    }
     const list = [
-      // 跑道与停机坪（位置随机场 0.68 缩放）
-      rolling('b17e', 0.68, 1.04, -14.3, 2.5),
-      parked('b26', -6.5, 0.91, -4.1, 0.16),
-      parked('wildcat', 5.6, 0.83, -7.1, -0.22),
-      parked('buffalo', -6.0, 0.84, -9.5, 0.26),
-      parked('sbd', 5.4, 0.87, -9.2, -0.18),
-      // 机场上空盘旋的岸基机群
-      orbit('pby', 40, 5.4, 0.11, 0.6, 0.15, 2.5),
-      orbit('avenger', 21, 6.6, 0.34, 0.2, 0.28),
-      orbit('wildcat', 15, 8.4, 0.5, 1.1, 0.32),
-      orbit('buffalo', 18, 7.8, 0.46, 2.6, 0.34),
-      orbit('sbd', 13, 6.2, 0.58, 0.8, 0.35),
-      orbit('sbd', 23, 9.8, 0.42, 3.9, 0.33),
-      orbit('b17e', 30, 12.2, 0.19, 2.0, 0.2, 4),
-      orbit('b26', 25, 9.2, 0.24, 5.2, 0.24, -3),
-      // 低空通场展示新机型：B-17E、B-26、复仇者、水牛
-      flyby('b17e', -13.5, 5.8, 4.8, 14),
-      flyby('b26', -16.0, 4.7, 5.4, 40),
-      flyby('avenger', -11.0, 4.0, 6.2, 24),
-      flyby('buffalo', -17.0, 3.7, 7.4, 4)
+      // 西侧主停机坪：B-17E ×3 与 B-26 ×3 集中展示
+      parked('b17e', -31, -8, 0.32),
+      parked('b17e', -26, -3, 0.08),
+      parked('b17e', -32, 3, 0.5),
+      parked('b26', -22, 6, -0.18),
+      parked('b26', -27, 10, 0.16),
+      parked('b26', -34, 11, 0.48),
+      // 东侧停机坪：复仇者、野猫与无畏
+      parked('avenger', 35, 0, -0.12),
+      parked('avenger', 39, 3.5, 0.18),
+      parked('wildcat', 21, -4, 0.2),
+      parked('wildcat', 25, -1, -0.15),
+      parked('sbd', 22, 5, 0.05),
+      parked('sbd', 25, 8, 0.22),
+      parked('sbd', 29, 5.5, -0.18),
+      parked('sbd', 32, 8.5, 0.32),
+      // 东南停机坪：战斗机与无畏
+      parked('wildcat', 15, 31, 0.22),
+      parked('wildcat', 19, 35, -0.08),
+      parked('buffalo', 14, 38, -0.25),
+      parked('buffalo', 20, 40, 0.15),
+      parked('sbd', 24, 33, 0.1),
+      parked('sbd', 28, 37, 0.28),
+      parked('sbd', 32, 41, 0.08),
+      // 水上飞机坡道旁的 PBY 卡特琳娜
+      parked('pby', 66, 57, 0.3, -0.46)
     ]
     for (const item of list) item.obj.visible = false
     return list
   }
 
   private driveMidwayAir(list: ReturnType<MidwayScene['setupMidwayAir']>, visible: boolean): void {
-    const t = this.spent
     for (const item of list) {
       item.obj.visible = visible
       if (!visible) continue
-      if (item.type === 'orbit') {
-        const a = item.phase + t * item.speed
-        const x = Math.cos(a) * item.r
-        const z = item.cz + Math.sin(a) * item.r
-        const y = item.y + 0.55 + Math.sin(t * 0.5 + item.phase) * 0.45
-        item.obj.position.set(x, y, z)
-        const tx = -Math.sin(a) * item.speed
-        const tz = Math.cos(a) * item.speed
-        item.obj.lookAt(x + tx, y, z + tz)
-        item.obj.rotateZ(Math.sign(item.speed) * item.bank)
-      } else if (item.type === 'parked') {
-        item.obj.position.set(item.x, item.y, item.z)
-        item.obj.rotation.set(0, item.yaw, 0)
-      } else if (item.type === 'flyby') {
-        const span = 68
-        const x = ((t * item.speed + item.phase) % span) - span / 2
-        item.obj.position.set(x, item.y + 0.55 + Math.sin(t * 0.8 + item.phase) * 0.15, item.z)
-        item.obj.rotation.set(0, Math.PI / 2, Math.sin(t * 0.6 + item.phase) * 0.06)
-      } else {
-        const z = -14.3 + ((t * item.speed * 0.68) % 28.56)
-        item.obj.position.set(item.x, item.y, z)
-        item.obj.rotation.set(0, 0, 0)
-      }
+      item.obj.position.set(item.x, item.y, item.z)
+      item.obj.rotation.set(0, item.yaw, 0)
     }
   }
 
@@ -1000,68 +1337,85 @@ export class MidwayScene implements SceneRuntime {
   }
 
   private updatePrologue(_dt: number, p: number): void {
-    // 60 秒序幕分五段：
-    // 0–12s 山本主力部队（大和、长门、陆奥、凤翔与警戒舰）
-    // 12–24s 南云机动部队（四艘舰队航母与护航舰艇，按真实比例拉开间距）
-    // 24–36s 中途岛美军（东岛机场与岸基航空兵，新机型低空通场展示）
-    // 36–48s 美军第16、第17特混舰队分别成队
-    // 48–60s 双方指挥官与全景收束
-    const mode: PrologueMode = p < 0.2 ? 'ijnMain' : p < 0.4 ? 'ijnKido' : p < 0.6 ? 'midway' : 'usFleet'
+    // 228 秒序幕：19 条字幕每条 12 秒，分五段——
+    // 0–48s 山本主力部队（4 条字幕）
+    // 48–96s 南云机动部队（4 条字幕）
+    // 96–144s 中途岛美军东岛机场与停放机群（4 条字幕）
+    // 144–192s 美军第16、第17特混舰队分别成队（4 条字幕）
+    // 192–228s 双方指挥官与全景收束（3 条字幕）
+    const t1 = 48 / 228
+    const t2 = 96 / 228
+    const t3 = 144 / 228
+    const t4 = 192 / 228
+    const mode: PrologueMode = p < t1 ? 'ijnMain' : p < t2 ? 'ijnKido' : p < t3 ? 'midway' : 'usFleet'
     if (mode !== this.prologueMode) {
       this.prologueMode = mode
       this.applyFleetLayout(mode)
+      this.cameraCut = true
     }
     if (this.island) this.island.visible = false
     if (this.airfield) this.airfield.visible = mode === 'midway'
 
+    // 序幕去掉空中飞机：山本主力与机动部队的零战直卫/护航编队全部隐藏
     const guards = this.actData.zeros as ReturnType<MidwayScene['spawnGuards']>
-    this.driveGuards(guards, this.spent)
-    for (const g of guards) g.obj.visible = mode === 'ijnMain' || mode === 'ijnKido'
+    for (const g of guards) g.obj.visible = false
     const kidoCap = this.actData.kidoCap as ReturnType<MidwayScene['setupKidoCap']>
-    this.driveKidoCap(kidoCap, mode === 'ijnKido')
+    this.driveKidoCap(kidoCap, false)
     this.driveMidwayAir(this.actData.midwayAir, mode === 'midway')
 
     let cam: { pos: THREE.Vector3; look: THREE.Vector3 }
-    if (p < 0.2) {
-      // 山本主力部队：低角度贴近大和号横移，再拉远交代长门、陆奥、凤翔与警戒圈
-      cam = this.rangeCam(p, 0, 0.2, [
-        { t: 0, pos: [48, 28, 112], look: [0, 5, -2] },
-        { t: 0.32, pos: [10, 14, 82], look: [0, 7, -6] },
-        { t: 0.64, pos: [-30, 15, 86], look: [-6, 5, 0] },
-        { t: 1, pos: [-88, 34, 135], look: [-10, 5, 8] }
+    if (p < t1) {
+      // 山本主力部队：先全景交代长门/陆奥/凤翔/警戒圈，再压低贴近大和号横移特写，最后略拉远
+      cam = this.rangeCam(p, 0, t1, [
+        { t: 0, pos: [64, 30, 112], look: [-2, 4, 2] },
+        { t: 0.3, pos: [42, 17, 86], look: [0, 4, 0] },
+        { t: 0.55, pos: [20, 8.5, 58], look: [0, 5.5, -6] },
+        { t: 0.78, pos: [4, 7, 40], look: [2, 5.8, -6] },
+        { t: 0.92, pos: [-14, 8, 42], look: [0, 5.5, -5] },
+        { t: 1, pos: [-28, 11, 54], look: [-2, 5, -3] }
       ])
-    } else if (p < 0.4) {
-      // 日军机动部队：从右舷外侧绕到左后方，展示四艘航母的箱形队列与 11 驱警戒圈
-      cam = this.rangeCam(p, 0.2, 0.4, [
-        { t: 0, pos: [195, 66, 230], look: [0, 4, 4] },
-        { t: 0.32, pos: [168, 50, 232], look: [-3, 3, 0] },
-        { t: 0.64, pos: [38, 42, 282], look: [0, 2, 4] },
-        { t: 1, pos: [-176, 52, 228], look: [0, 3, 0] }
+    } else if (p < t2) {
+      // 日军机动部队：贴近四航母箱形队，随后拉高绕到外侧展示 11 驱警戒圈
+      cam = this.rangeCam(p, t1, t2, [
+        { t: 0, pos: [74, 34, 148], look: [0, 5, 2] },
+        { t: 0.27, pos: [10, 26, 122], look: [0, 5, 2] },
+        { t: 0.5, pos: [-32, 48, 168], look: [0, 3, 0] },
+        { t: 0.75, pos: [-108, 38, 134], look: [0, 4, 6] },
+        { t: 1, pos: [-46, 58, 196], look: [0, 3, 4] }
       ])
-    } else if (p < 0.6) {
-      // 中途岛东岛机场与岸基航空兵：先全景交代沙岛跑道，再压低镜头贴近停机坪、滑跑中的 B-17E 与低空通场的新机型
-      cam = this.rangeCam(p, 0.4, 0.6, [
-        { t: 0, pos: [42, 23, 50], look: [0, 3.8, 0] },
-        { t: 0.3, pos: [24, 12, 28], look: [0, 3.0, -1] },
-        { t: 0.55, pos: [-6.5, 4.2, 17], look: [0, 2.3, -4] },
-        { t: 0.82, pos: [-4.0, 3.2, 5], look: [1.5, 1.8, -6] },
-        { t: 1, pos: [-1.5, 4.0, 10], look: [0, 2.0, -2] }
+    } else if (p < t3) {
+      // 中途岛东岛机场：高空俯瞰全岛 → 东南机坪战斗机 → 水上飞机坡道 → 东机坪舰载机 → 西机坪陆航轰炸机 → 拉远
+      // u=0.25/0.5/0.75 与四条字幕（机场、F4F/F2A、SBD/TBF/PBY、B-17/B-26）对齐
+      cam = this.rangeCam(p, t2, t3, [
+        { t: 0, pos: [154, 88, 206], look: [0, 1, -4] },
+        { t: 0.14, pos: [98, 48, 138], look: [0, 2, -2] },
+        { t: 0.26, pos: [36, 8, 58], look: [18, 1.5, 36] },
+        { t: 0.38, pos: [31, 5.8, 48], look: [18, 1.3, 37] },
+        { t: 0.44, pos: [46, 6.5, 62], look: [30, 1.3, 45] },
+        { t: 0.52, pos: [78, 7.5, 80], look: [65, 1.2, 57] },
+        { t: 0.58, pos: [52, 7.5, 34], look: [31, 1.3, 5] },
+        { t: 0.64, pos: [42, 5.5, 22], look: [30, 1.2, 4] },
+        { t: 0.7, pos: [14, 8, 15], look: [-14, 1.5, 2] },
+        { t: 0.76, pos: [-15, 6, 17], look: [-29, 1.4, 2] },
+        { t: 0.87, pos: [-11, 4.8, 21], look: [-28, 1.2, 4] },
+        { t: 0.94, pos: [-46, 16, 52], look: [-22, 1.6, 4] },
+        { t: 1, pos: [-106, 50, 160], look: [-4, 2, 0] }
       ])
-    } else if (p < 0.8) {
-      // 美军两支特混舰队：先看第16特混舰队，再横移到第17特混舰队
-      cam = this.rangeCam(p, 0.6, 0.8, [
-        { t: 0, pos: [-84, 46, 215], look: [-85, 4, 28] },
-        { t: 0.34, pos: [-48, 36, 178], look: [-82, 3, 45] },
-        { t: 0.58, pos: [8, 48, 218], look: [55, 3, 40] },
-        { t: 0.78, pos: [88, 42, 190], look: [90, 4, 38] },
-        { t: 1, pos: [148, 50, 202], look: [95, 3, 40] }
+    } else if (p < t4) {
+      // 美军两支特混舰队：先贴近第16特混舰队，再拉高展示两队相隔的洋面，最后推向第17特混舰队的约克城号
+      cam = this.rangeCam(p, t3, t4, [
+        { t: 0, pos: [-48, 58, 188], look: [-82, 5, 34] },
+        { t: 0.25, pos: [-70, 42, 162], look: [-82, 4, 32] },
+        { t: 0.5, pos: [0, 150, 365], look: [0, 4, 30] },
+        { t: 0.75, pos: [136, 44, 158], look: [88, 4, 40] },
+        { t: 1, pos: [158, 54, 200], look: [86, 4, 42] }
       ])
     } else {
-      // 双方指挥官：镜头从约克城号一侧拉远，让两支分开机动的特混舰队同框
-      cam = this.rangeCam(p, 0.8, 1, [
-        { t: 0, pos: [195, 88, 250], look: [55, 4, 38] },
-        { t: 0.5, pos: [18, 115, 300], look: [5, 3, 30] },
-        { t: 1, pos: [-5, 128, 322], look: [0, 3, 26] }
+      // 双方指挥官：镜头从约克城号一侧缓缓拉远并压低俯角，让两支分开机动的特混舰队同框
+      cam = this.rangeCam(p, t4, 1, [
+        { t: 0, pos: [166, 60, 216], look: [86, 4, 42] },
+        { t: 0.45, pos: [36, 96, 392], look: [4, 4, 30] },
+        { t: 1, pos: [-8, 112, 422], look: [0, 4, 28] }
       ])
     }
     const wobble = Math.sin(this.spent * 0.35) * 0.3
@@ -1069,7 +1423,7 @@ export class MidwayScene implements SceneRuntime {
     this.lookGoal.copy(cam.look)
   }
 
-  // ---------------------------------------------------------------- 第一幕 · 战前设伏
+  // ---------------------------------------------------------------- 第一幕 · 战前设伏与拂晓发现（合并原第一、第二幕）
 
   private spawnGuards(scale = 1): { obj: THREE.Group; r: number; y: number; speed: number; phase: number; cx: number; cz: number }[] {
     const defs = scale > 1
@@ -1097,71 +1451,106 @@ export class MidwayScene implements SceneRuntime {
     }
   }
 
+  /**
+   * 第一幕（32s）：战前设伏 + 拂晓发现
+   * - 0–8s：美军三艘航母会合设伏（暮色）
+   * - 8–12s：南云机动部队逼近，仍不知美军航母在附近
+   * - 12–32s：6月4日拂晓 PBY 搜索；05:34 发现敌舰；日军侦察机未能发现美军航母
+   * 历史要点：此时南云尚未发现美军航母，换装问题发生在第二幕 07:00 之后。
+   */
   private setupPrelude(): void {
-    this.actData = { zeros: this.spawnGuards() }
+    const guards = this.spawnGuards()
+    const pby = this.takePlane('pby')
+    const pbyPath = curveOf([[-16, 1.9, -50], [-4, 2.15, -30], [6, 2.8, -8], [16, 3.5, 14]])
+    const interceptor = this.takePlane('zero')
+    const interceptCurve = curveOf([[24, 8.2, 2], [10, 5.4, 5], [-3, 3.8, 10], [-16, 5.6, 21]])
+    pby.visible = false
+    interceptor.visible = false
+    this.actData = {
+      zeros: guards,
+      pby,
+      pbyPath,
+      interceptor,
+      interceptCurve,
+      phase: '',
+      palette: 'prelude'
+    }
   }
 
   private updatePrelude(_dt: number, p: number): void {
-    const duration = MIDWAY_ACT_MS.prelude / 1000
-    this.driveGuards(this.actData.zeros, this.spent)
-    // 巡逻机在 26 秒内保持匀速，镜头从暮色中的美军编队缓缓推向日军机动部队
-    const keys: CamKey[] = [
-      { t: 0, pos: [15, 11, -46], look: [5, 2.2, -72] },
-      { t: 0.34, pos: [3, 13, -33], look: [-1, 2.2, -73] },
-      { t: 0.68, pos: [9, 9, 22], look: [2.4, 2.4, -6] },
-      { t: 1, pos: [12, 6.5, 28], look: [2, 2.5, -6] }
-    ]
-    const { pos, look } = this.applyCameraKeys(p, keys)
-    // 轻微的波浪起伏镜头，避免长时间静止
-    const wobble = Math.sin(this.spent * 0.35) * 0.35
-    this.cameraGoal.copy(pos).add(new THREE.Vector3(0, wobble, 0))
-    this.lookGoal.copy(look)
-    void duration
-  }
-
-  // ---------------------------------------------------------------- 第二幕 · 拂晓发现
-
-  private setupContact(): void {
-    const pby = this.takePlane('pby')
-    const path = curveOf([[-16, 1.9, -50], [-4, 2.15, -30], [6, 2.8, -8], [16, 3.5, 14]])
-    const interceptor = this.takePlane('zero')
-    const interceptCurve = curveOf([[24, 8.2, 2], [10, 5.4, 5], [-3, 3.8, 10], [-16, 5.6, 21]])
-    interceptor.visible = false
-    this.actData = {
-      pby, path,
-      zeros: this.spawnGuards(),
-      interceptor, interceptCurve
-    }
-  }
-
-  private updateContact(_dt: number, p: number): void {
     const data = this.actData
-    const pby: THREE.Group = data.pby
-    this.flyCurve(pby, data.path, p, Math.sin(this.spent * 0.5) * 0.05)
+    const usEnd = 0.25 // 8s：美军编队 → 日军机动部队
+    const duskEnd = 0.375 // 12s：暮色设伏 → 拂晓搜索
+    const phase = p < usEnd ? 'us' : p < duskEnd ? 'dusk' : 'dawn'
+    if (phase !== data.phase) {
+      data.phase = phase
+      this.cameraCut = true
+    }
+    const palette = phase === 'dawn' ? 'contact' : 'prelude'
+    if (palette !== data.palette) {
+      data.palette = palette
+      this.stage.applyPalette(palette)
+    }
     this.driveGuards(data.zeros, this.spent)
 
+    const pby: THREE.Group = data.pby
     const interceptor: THREE.Group = data.interceptor
-    if (p < 0.5) {
-      interceptor.visible = false
-    } else {
-      interceptor.visible = true
-      const u = clamp01((p - 0.5) / 0.46)
-      this.flyCurve(interceptor, data.interceptCurve, u, -Math.sin(u * Math.PI) * 0.3)
-      if (p > 0.97) interceptor.visible = false
+
+    if (phase === 'dawn') {
+      const u = clamp01((p - duskEnd) / (1 - duskEnd))
+      pby.visible = true
+      this.flyCurve(pby, data.pbyPath, u, Math.sin(this.spent * 0.5) * 0.05)
+      if (u < 0.5) {
+        interceptor.visible = false
+      } else {
+        interceptor.visible = u < 0.97
+        const iu = clamp01((u - 0.5) / 0.46)
+        this.flyCurve(interceptor, data.interceptCurve, iu, -Math.sin(iu * Math.PI) * 0.3)
+      }
+      const offset = new THREE.Vector3(-3.4, 1.3, -4.4)
+      if (u > 0.28) offset.lerp(new THREE.Vector3(-5.8, 1.35, 1.1), smooth((u - 0.28) / 0.34))
+      if (u > 0.64) offset.lerp(new THREE.Vector3(-8.6, 4.4, -1.8), smooth((u - 0.64) / 0.36))
+      const cam = pby.position.clone().add(offset)
+      cam.y += Math.sin(this.spent * 0.7) * 0.12
+      const look = pby.position.clone().add(new THREE.Vector3(0.3, 0.2, 2.2))
+      if (u > 0.7) look.lerp(new THREE.Vector3(2, 2.5, -6), smooth((u - 0.7) / 0.3) * 0.78)
+      // 收束：镜头从贴近航母飞行甲板拉高拉远，俯瞰日军机动部队与直卫零战
+      if (u > 0.78) {
+        const k = smooth((u - 0.78) / 0.22)
+        cam.lerp(new THREE.Vector3(36, 20, 48), k)
+        look.lerp(new THREE.Vector3(0, 2.4, -4), k)
+      }
+      this.cameraGoal.copy(cam)
+      this.lookGoal.copy(look)
+      return
     }
 
-    const offset = new THREE.Vector3(-3.4, 1.3, -4.4)
-    if (p > 0.28) offset.lerp(new THREE.Vector3(-5.8, 1.35, 1.1), smooth((p - 0.28) / 0.34))
-    if (p > 0.64) offset.lerp(new THREE.Vector3(-8.6, 4.4, -1.8), smooth((p - 0.64) / 0.36))
-    const cam = pby.position.clone().add(offset)
-    cam.y += Math.sin(this.spent * 0.7) * 0.12
-    const look = pby.position.clone().add(new THREE.Vector3(0.3, 0.2, 2.2))
-    if (p > 0.7) look.lerp(new THREE.Vector3(2, 2.5, -6), smooth((p - 0.7) / 0.3) * 0.78)
-    this.cameraGoal.copy(cam)
-    this.lookGoal.copy(look)
+    pby.visible = false
+    interceptor.visible = false
+    if (phase === 'us') {
+      // 美军三艘航母会合设伏
+      const u = p / usEnd
+      const { pos, look } = this.applyCameraKeys(u, [
+        { t: 0, pos: [15, 11, -46], look: [6, 2.2, -72] },
+        { t: 0.5, pos: [4, 12, -35], look: [2, 2.2, -74] },
+        { t: 1, pos: [-8, 10, -42], look: [-4, 2.2, -75] }
+      ])
+      this.cameraGoal.copy(pos)
+      this.lookGoal.copy(look)
+    } else {
+      // 暮色中日军机动部队逼近
+      const u = (p - usEnd) / (duskEnd - usEnd)
+      const { pos, look } = this.applyCameraKeys(u, [
+        { t: 0, pos: [16, 9.5, 28], look: [0, 2.6, -4] },
+        { t: 0.5, pos: [8, 8, 24], look: [1, 2.4, -5] },
+        { t: 1, pos: [18, 10, 30], look: [0, 2.4, -3] }
+      ])
+      this.cameraGoal.copy(pos)
+      this.lookGoal.copy(look)
+    }
   }
 
-  // ---------------------------------------------------------------- 第三幕 · 空袭中途岛
+  // ---------------------------------------------------------------- 第二幕 · 空袭中途岛与换装两难
 
   private setupFirstWave(): void {
     const centerCurve = curveOf([[0, 4.3, -2], [-10, 5.0, 7], [-24, 5.6, 17], [-42, 4.6, 29]])
@@ -1207,53 +1596,121 @@ export class MidwayScene implements SceneRuntime {
         [-46, 2.7 + i * 0.3, 24 + i * 1.6]
       ])
     }))
+
+    // 第二段（12–24s）换装两难时，机动部队上空盘旋的零战直卫
+    const guards = this.spawnGuards()
+    for (const g of guards) g.obj.visible = false
+
+    // 第三段（24–32s）中途岛陆航反击：B-26 低空突击 + B-17E 高空水平轰炸
+    const strike: {
+      obj: THREE.Group; curve: THREE.CatmullRomCurve3; delay: number; phase: number; bank: number
+    }[] = []
+    for (let i = 0; i < 3; i += 1) {
+      const off = i - 1
+      strike.push({
+        obj: this.takePlane('b26'),
+        curve: curveOf([
+          [-41 + off * 3.2, 3.0 + i * 0.1, 28 - off * 0.8],
+          [-30 + off * 3.0, 2.8, 18 - off * 0.8],
+          [-18 + off * 2.6, 2.5, 7 - off * 0.6],
+          [-4 + off * 2.4, 2.4, -5 - off * 0.5],
+          [11 + off * 2.2, 3.0, -18],
+          [27 + off * 2.0, 4.2, -32]
+        ]),
+        delay: i * 0.025,
+        phase: i * 1.7,
+        bank: (i % 2 === 0 ? 1 : -1) * 0.12
+      })
+    }
+    for (let i = 0; i < 3; i += 1) {
+      const off = i - 1
+      strike.push({
+        obj: this.takePlane('b17e'),
+        curve: curveOf([
+          [-48 + off * 3.8, 8.8 + i * 0.25, 30 - off * 0.8],
+          [-34 + off * 3.8, 9.2 + i * 0.25, 17 - off * 0.8],
+          [-18 + off * 3.4, 9.5 + i * 0.25, 4 - off * 0.6],
+          [0 + off * 3.2, 9.7 + i * 0.25, -10 - off * 0.5],
+          [20 + off * 3.0, 10.0 + i * 0.25, -26],
+          [36 + off * 2.8, 10.6 + i * 0.25, -40]
+        ]),
+        delay: i * 0.03,
+        phase: i * 1.3,
+        bank: (i % 2 === 0 ? -1 : 1) * 0.06
+      })
+    }
+    for (const s of strike) s.obj.visible = false
+
     this.actData = {
-      centerCurve, flight, wildcats,
+      centerCurve, flight, wildcats, guards, strike,
+      phase: '',
       bombTimes: [0.56, 0.62, 0.68, 0.73, 0.79, 0.84, 0.9, 0.95],
       flakTimer: 0
     }
   }
 
+  /**
+   * 第二幕（32s）：空袭中途岛与换装两难 + 陆航反击
+   * - 0–12s（p < 0.375）：第一攻击波起飞并空袭中途岛，VMF-221 迎击、东岛中弹起火
+   * - 12–24s（0.375 ≤ p < 0.75）：友永请求再次攻击 → 南云下令换装陆用炸弹 → 07:28 利根4号机报告发现美舰
+   * - 24–32s（p ≥ 0.75）：陆航 B-17E 与 B-26 从东岛起飞反击，未命中航母但牵制日军
+   */
   private updateFirstWave(dt: number, p: number): void {
     const data = this.actData
+    const phase = p < 0.375 ? 'A' : p < 0.75 ? 'B' : 'C'
+    if (phase !== data.phase) {
+      data.phase = phase
+      this.cameraCut = true
+      data.flakTimer = 0
+    }
+    const guards = data.guards as ReturnType<MidwayScene['spawnGuards']>
+    for (const g of guards) g.obj.visible = phase !== 'A'
+    if (phase !== 'A') this.driveGuards(guards, this.spent)
+
     const centerCurve: THREE.CatmullRomCurve3 = data.centerCurve
-    const uForm = clamp01((p - 0.22) / 0.78)
+    const pa = phase === 'A' ? p / 0.375 : 1
+    const uForm = clamp01((pa - 0.22) / 0.78)
     const center = centerCurve.getPointAt(uForm)
     const tangent3 = centerCurve.getTangentAt(uForm)
     const tangentH = tangent3.clone().setY(0).normalize()
     const right = new THREE.Vector3().crossVectors(tangentH, new THREE.Vector3(0, 1, 0)).normalize()
     const up = new THREE.Vector3(0, 1, 0)
 
-    for (const f of data.flight) {
-      const obj: THREE.Group = f.obj
-      const slot: [number, number, number] = f.slot
-      const formPos = center.clone()
-        .addScaledVector(right, slot[0])
-        .addScaledVector(tangentH, -slot[1])
-        .addScaledVector(up, slot[2])
-      if (p <= f.launchStart) {
-        obj.position.copy(f.start)
-        obj.lookAt(f.start.clone().add(new THREE.Vector3(0, 0.15, 1)))
-        continue
+    if (phase === 'A') {
+      for (const f of data.flight) {
+        const obj: THREE.Group = f.obj
+        obj.visible = true
+        const slot: [number, number, number] = f.slot
+        const formPos = center.clone()
+          .addScaledVector(right, slot[0])
+          .addScaledVector(tangentH, -slot[1])
+          .addScaledVector(up, slot[2])
+        if (pa <= f.launchStart) {
+          obj.position.copy(f.start)
+          obj.lookAt(f.start.clone().add(new THREE.Vector3(0, 0.15, 1)))
+          continue
+        }
+        if (pa < f.launchStart + f.launchDur) {
+          const k = smooth((pa - f.launchStart) / f.launchDur)
+          const pos = f.start.clone().lerp(formPos, k)
+          pos.y += Math.sin(k * Math.PI) * 0.8
+          obj.position.copy(pos)
+          obj.lookAt(pos.clone().addScaledVector(tangentH, 2).add(new THREE.Vector3(0, 0.5 * (1 - k), 0)))
+          obj.rotateZ(Math.sin(k * Math.PI) * 0.2 * f.rollSign)
+          continue
+        }
+        obj.position.copy(formPos)
+        obj.position.y += Math.sin(this.elapsed * 1.1 + f.phase) * 0.1
+        obj.lookAt(formPos.clone().add(tangent3))
+        obj.rotateZ(Math.sin(this.elapsed * 0.8 + f.phase) * 0.05)
       }
-      if (p < f.launchStart + f.launchDur) {
-        const k = smooth((p - f.launchStart) / f.launchDur)
-        const pos = f.start.clone().lerp(formPos, k)
-        pos.y += Math.sin(k * Math.PI) * 0.8
-        obj.position.copy(pos)
-        obj.lookAt(pos.clone().addScaledVector(tangentH, 2).add(new THREE.Vector3(0, 0.5 * (1 - k), 0)))
-        obj.rotateZ(Math.sin(k * Math.PI) * 0.2 * f.rollSign)
-        continue
-      }
-      obj.position.copy(formPos)
-      obj.position.y += Math.sin(this.elapsed * 1.1 + f.phase) * 0.1
-      obj.lookAt(formPos.clone().add(tangent3))
-      obj.rotateZ(Math.sin(this.elapsed * 0.8 + f.phase) * 0.05)
+    } else {
+      for (const f of data.flight) f.obj.visible = false
     }
 
-    // 中途岛机场与油库中弹起火
+    // 中途岛机场与油库中弹起火（按第一段内部进度触发，进入第二段后保持燃烧）
     data.bombTimes.forEach((time: number, index: number) => {
-      if (p >= time && this.once(`islandBomb${index}`)) {
+      if (pa >= time && this.once(`islandBomb${index}`)) {
         if (this.once('islandBurn')) {
           this.islandBurning = true
           for (const fire of this.islandFires) fire.visible = true
@@ -1264,48 +1721,106 @@ export class MidwayScene implements SceneRuntime {
       }
     })
 
-    // 野猫从侧上方切入，舰队上空高射炮火绽放
-    for (const w of data.wildcats) {
-      const obj: THREE.Group = w.obj
-      if (p < 0.54 || p > 0.975) {
+    // 野猫从侧上方切入，第一段舰队上空高射炮火绽放
+    if (phase === 'A') {
+      for (const w of data.wildcats) {
+        const obj: THREE.Group = w.obj
+        if (pa < 0.54 || pa > 0.975) {
+          obj.visible = false
+          continue
+        }
+        obj.visible = true
+        const u = clamp01((pa - 0.54) / 0.42)
+        this.flyCurve(obj, w.curve, u, Math.sin(u * Math.PI) * 0.28)
+      }
+      if (pa > 0.5) {
+        data.flakTimer -= dt
+        if (data.flakTimer <= 0) {
+          data.flakTimer = 0.16
+          for (let i = 0; i < 2; i += 1) {
+            const pos = center.clone().add(new THREE.Vector3((Math.random() - 0.5) * 10, (Math.random() - 0.3) * 4, (Math.random() - 0.5) * 10))
+            this.fx.flak(pos, 0.5 + Math.random() * 0.35)
+          }
+        }
+      }
+    } else {
+      for (const w of data.wildcats) w.obj.visible = false
+    }
+
+    if (phase === 'A') {
+      const fixed = this.applyCameraKeys(pa, [
+        { t: 0, pos: [9.5, 5.2, 14], look: [2.5, 3.0, -6] },
+        { t: 0.16, pos: [11.5, 6.4, 5], look: [2, 4.2, -8] },
+        { t: 0.3, pos: [11, 8.6, -6], look: [-4, 5.2, 6] }
+      ])
+      const camDyn = center.clone()
+        .addScaledVector(tangentH, -8.5)
+        .addScaledVector(right, 6.2)
+        .addScaledVector(up, 2.6)
+      const lookDyn = center.clone().addScaledVector(tangent3, 2.4)
+      if (pa > 0.74) {
+        const k = smooth((pa - 0.74) / 0.26)
+        camDyn.lerp(center.clone().addScaledVector(tangentH, -4.2).addScaledVector(right, 5.8).addScaledVector(up, 3.4), k)
+        lookDyn.lerp(center.clone().addScaledVector(tangent3, 7).addScaledVector(right, -1.5).addScaledVector(up, -0.4), k)
+      }
+      const blend = smooth((pa - 0.24) / 0.1)
+      this.cameraGoal.copy(fixed.pos).lerp(camDyn, blend)
+      this.lookGoal.copy(fixed.look).lerp(lookDyn, blend)
+      return
+    }
+
+    if (phase === 'B') {
+      // 换装两难：镜头贴着赤城、加贺等航母横移，零战在上空盘旋
+      const pb = (p - 0.375) / 0.375
+      const { pos, look } = this.applyCameraKeys(pb, [
+        { t: 0, pos: [24, 12, 34], look: [0, 2.4, -2] },
+        { t: 0.35, pos: [10, 8.5, 30], look: [2, 2.3, -5] },
+        { t: 0.7, pos: [-14, 9, 30], look: [-2, 2.2, -2] },
+        { t: 1, pos: [-10, 12, 38], look: [0, 2.0, -2] }
+      ])
+      this.cameraGoal.copy(pos)
+      this.lookGoal.copy(look)
+      return
+    }
+
+    // 陆航反击：B-26 与 B-17E 依次掠过舰队，高射炮火与近失弹水柱不断
+    const strikeStart = 0.73
+    const strikeSpan = 0.2
+    for (const s of data.strike) {
+      const obj: THREE.Group = s.obj
+      const u = (p - strikeStart - s.delay) / strikeSpan
+      if (u <= 0 || u >= 1) {
         obj.visible = false
         continue
       }
       obj.visible = true
-      const u = clamp01((p - 0.54) / 0.42)
-      this.flyCurve(obj, w.curve, u, Math.sin(u * Math.PI) * 0.28)
+      this.flyCurve(obj, s.curve, u, Math.sin(u * Math.PI) * s.bank)
     }
-    if (p > 0.5) {
+    if (p > 0.75) {
       data.flakTimer -= dt
       if (data.flakTimer <= 0) {
-        data.flakTimer = 0.16
+        data.flakTimer = 0.14
         for (let i = 0; i < 2; i += 1) {
-          const pos = center.clone().add(new THREE.Vector3((Math.random() - 0.5) * 10, (Math.random() - 0.3) * 4, (Math.random() - 0.5) * 10))
-          this.fx.flak(pos, 0.5 + Math.random() * 0.35)
+          const pos = new THREE.Vector3((Math.random() - 0.5) * 16, 2 + Math.random() * 6, -2 + (Math.random() - 0.5) * 14)
+          this.fx.flak(pos, 0.55 + Math.random() * 0.35)
+        }
+        if (Math.random() < 0.5) {
+          const splash = new THREE.Vector3((Math.random() - 0.5) * 18, 0.05, -2 + (Math.random() - 0.5) * 14)
+          this.fx.spawn('splash', splash, { life: 1.1, size: 1.2, sizeEnd: 2.4, opacity: 0.8, widthRatio: 0.55 })
         }
       }
     }
-
-    const fixed = this.applyCameraKeys(p, [
-      { t: 0, pos: [9.5, 5.2, 14], look: [2.5, 3.0, -6] },
-      { t: 0.16, pos: [11.5, 6.4, 5], look: [2, 4.2, -8] },
-      { t: 0.3, pos: [11, 8.6, -6], look: [-4, 5.2, 6] }
+    const pc = clamp01((p - 0.75) / 0.25)
+    const { pos, look } = this.applyCameraKeys(pc, [
+      { t: 0, pos: [-60, 7.5, 50], look: [-12, 3.6, 4] },
+      { t: 0.3, pos: [-34, 6.5, 34], look: [-2, 3.0, -4] },
+      { t: 0.65, pos: [14, 5.5, 24], look: [0, 2.8, -5] },
+      { t: 1, pos: [18, 9, 30], look: [0, 2.3, -4] }
     ])
-    const camDyn = center.clone()
-      .addScaledVector(tangentH, -8.5)
-      .addScaledVector(right, 6.2)
-      .addScaledVector(up, 2.6)
-    const lookDyn = center.clone().addScaledVector(tangent3, 2.4)
-    if (p > 0.74) {
-      const k = smooth((p - 0.74) / 0.26)
-      camDyn.lerp(center.clone().addScaledVector(tangentH, -4.2).addScaledVector(right, 5.8).addScaledVector(up, 3.4), k)
-      lookDyn.lerp(center.clone().addScaledVector(tangent3, 7).addScaledVector(right, -1.5).addScaledVector(up, -0.4), k)
-    }
-    const blend = smooth((p - 0.24) / 0.1)
-    this.cameraGoal.copy(fixed.pos).lerp(camDyn, blend)
-    this.lookGoal.copy(fixed.look).lerp(lookDyn, blend)
+    this.cameraGoal.copy(pos)
+    this.lookGoal.copy(look)
   }
-  // ---------------------------------------------------------------- 第四幕 · 鱼雷机悲歌
+  // ---------------------------------------------------------------- 第三幕 · 鱼雷机悲歌
 
   private setupTorpedo(): void {
     const killPs: (number | null)[] = [0.42, 0.55, null, 0.82, 0.5, 0.66, 0.74, null]
@@ -1439,7 +1954,7 @@ export class MidwayScene implements SceneRuntime {
     this.lookGoal.copy(look)
   }
 
-  // ---------------------------------------------------------------- 第五幕 · 俯冲五分钟
+  // ---------------------------------------------------------------- 第四幕 · 俯冲五分钟
 
   private setupDive(): void {
     const targetKeys: ShipKey[] = ['akagi', 'akagi', 'akagi', 'soryu', 'soryu', 'soryu', 'kaga', 'kaga', 'kaga']
@@ -1522,7 +2037,7 @@ export class MidwayScene implements SceneRuntime {
     }
   }
 
-  // ---------------------------------------------------------------- 第六幕 · 飞龙反击与终局
+  // ---------------------------------------------------------------- 第五幕 · 飞龙反击与终局
 
   private setupEndgame(): void {
     this.setShipDamage('akagi', 0.17, 0.58, 1.25, true)
@@ -1650,6 +2165,11 @@ export class MidwayScene implements SceneRuntime {
     for (const wake of this.wakes) wake.geometry.dispose()
     for (const wake of this.fleetWakes) wake.geometry.dispose()
     for (const mat of this.islandMats) mat.dispose()
+    for (const mat of this.airfieldMats) {
+      const map = (mat as THREE.MeshStandardMaterial).map
+      map?.dispose()
+      mat.dispose()
+    }
     for (const fire of this.islandFires) {
       fire.geometry.dispose()
       ;(fire.material as THREE.Material).dispose()

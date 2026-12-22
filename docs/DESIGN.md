@@ -107,7 +107,7 @@
 - `CardAct` 字段：`sideTag`、`tone: 'us'|'ijn'`、`eyebrow`、`title`、`meta`、`parts`、`params[]`、`model?: { key, hint?, scale?, motion?: 'rotate'|'scan'|'zoom' }`、`photo?`、`crew?`、`quote?`。
 - `CardSpec`：`layout?: 'single'`、`side`、`acts: Record<stepId, CardAct>`（SpaceX 时刻使用）。
 - `DualCardSpec`：`layout: 'dual'`、`side`、`acts: Record<stepId, { left: CardAct; right: CardAct; stages?: DualCardStage[] }>`。
-- `DualCardStage`：`{ at: number; left: CardAct; right: CardAct }`。`DualPackCard` 以基础 `left/right` 为底，对 `progress >= at` 的 stage 依次覆盖当前卡片；中途岛序幕在 0.1 / 0.2 / 0.4 / 0.6 / 0.8 切换五组阶段卡（含基础卡共六组：两位总司令 → 美军航母 vs 山本主力舰队 → 美军航母 vs 南云机动部队 → 岸基航空兵 vs 日军第一攻击波 → 第16/17特混舰队 vs 南云编队 → 双方指挥官），实现「一幕 60 秒内切换六组双卡」。
+- `DualCardStage`：`{ at: number; left: CardAct; right: CardAct }`。`DualPackCard` 以基础 `left/right` 为底，对 `progress >= at` 的 stage 依次覆盖当前卡片；中途岛序幕在 `24/228、48/228、96/228、144/228、192/228` 切换五组阶段卡（含基础卡共六组：两位总司令 → 美军航母 vs 山本主力舰队 → 美军航母 vs 南云机动部队 → 岸基航空兵 vs 日军第一攻击波 → 第16/17特混舰队 vs 南云编队 → 双方指挥官），与 19 条每条 12 秒的字幕边界对齐，实现「序幕 228 秒内逐条显示字幕并切换双卡」。
 - 卡片文案全部经 `packText` 解析；单侧 `PackCard` 仍可用 `model.key` 在 `pack.models` 中查找并交给 `ModelPreview`。中途岛 `DualPackCard` 已改为只展示 `crew` 指挥官肖像或 `photo` 历史名照片，不内嵌 3D 模型；大屏左右分列（左美右日），≤1000px 停靠右上并排面板，≤700px 折叠为底部抽屉。
 
 **`TargetInfo`（暂停点选）**
@@ -146,6 +146,7 @@
 | 成员 | 说明 |
 | --- | --- |
 | `cameraGoal` / `lookGoal` / `upGoal?` | 每帧由适配器读取并平滑逼近的相机位置、注视点、上方向 |
+| `cameraCut?` | 置 `true` 时适配器下一帧直接硬切到 `cameraGoal/lookGoal` 并自动清零，用于换幕/幕内分段切镜 |
 | `ready?` | 资源就绪 Promise；加载遮罩在此期间显示 |
 | `setPhase(phase)` | 切幕（phase = 步骤 id），清空并初始化该幕场景状态 |
 | `update(dt)` | 推进动画与内部相机目标 |
@@ -169,7 +170,7 @@
 - **每帧 `animate()`**：
   1. `rawDt = clock.getDelta()`，`dt = min(rawDt, 0.1)`；
   2. 若 `freeLook` 为真 → `updateFreeLook()`；若 `animationPaused` → 若 `pauseLook` 则 `updatePauseLook()`，仍然渲染一帧（保证暂停时旋转视角即时响应），然后直接返回（不调用 `runtime.update`、不推进动画）；
-  3. 否则推进 `runtime.update(dt)`；若未处于自由/暂停观察：`camera.up` 向 `upGoal` 或 `(0,1,0)` lerp 0.08，相机位置向 `fitPortraitGoal(cameraGoal)` lerp 0.08，注视点向 `lookGoal` lerp 0.1；从暂停恢复播放时继续做防穿模回位，直到回到目标附近或超过 2.5 秒；
+  3. 否则推进 `runtime.update(dt)`；若未处于自由/暂停观察：若 `mission.cameraCut` 为真则直接复制目标相机位置/注视点并把 `camera.up` 归位、清零标记；否则按帧率无关指数平滑 `1 - exp(-dt·k)` 逼近（`camera.up` 与位置 k=4.8，注视点 k=6.3，60fps 下约等于旧版 0.08/0.10 插值）；从暂停恢复播放时继续做防穿模回位，直到回到目标附近或超过 2.5 秒；
   4. `syncTheaterClipPlanes()`（竖屏拉远后动态扩展远裁面）、`adaptResolution(rawDt)`（持续掉帧时降低像素比，下限 0.75，3 秒冷却，不回升）、`renderer.render`。
 - **自由/暂停观察**：`setFreeLook(true)` 把当前相机到 lookGoal 的距离作为基准开启 OrbitControls；`setPauseLook(true)` 同步暂停观察并应用 `getPauseLookLimits`（若提供）的防穿模限制；继续播放时关闭并平滑回到 `cameraGoal/lookGoal`。
 - **相机自适应**：`fitPortraitGoal` 在竖屏/窄屏时按 FOV 把相机与注视点沿视线拉远，避免横屏构图在手机竖屏被裁切；`cameraGoal` 经此函数修正后再 lerp。
@@ -262,17 +263,17 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `timeline.ts` | `MidwayActId`（prologue/prelude/contact/firstWave/torpedo/dive/endgame）、`MIDWAY_ACT_MS`（60/26/26/24/28/34/36 秒=234s）、`MIDWAY_STEPS`（segments 字幕、narration 旁白、空 actions） |
-| `card.ts` | `MIDWAY_CARD: DualCardSpec`（`layout:'dual'`）：7 个 step 的 `left/right` 与序幕 5 个 `stages`（0.1/0.2/0.4/0.6/0.8）；卡片以指挥官 `crew` 肖像或历史 `photo` 为主，不内嵌 3D 模型；所有引文与参数中英双语 |
+| `timeline.ts` | `MidwayActId`（prologue/prelude/firstWave/torpedo/dive/endgame）、`MIDWAY_ACT_MS`（228/40/40/35/42.5/45 秒=430.5s）、`MIDWAY_STEPS`（segments 字幕、narration 旁白、空 actions） |
+| `card.ts` | `MIDWAY_CARD: DualCardSpec`（`layout:'dual'`）：7 个 step 的 `left/right` 与序幕 5 个 `stages`（24/228、48/228、96/228、144/228、192/228）；卡片以指挥官 `crew` 肖像或历史 `photo` 为主，不内嵌 3D 模型；所有引文与参数中英双语 |
 | `targets.ts` | `MIDWAY_TARGETS: Record<string, TargetInfo>`，58 个暂停点选目标（7 航母 + 23 其他舰艇 + 16 驱逐舰 + 11 机型 + 中途岛机场） |
 | `models.ts` | 31 个 GLB 的加载、归一（1 单位≈10m、舰艏/机头朝 +Z、吃水线/包围盒居中）、材质重着色、主副本缓存与卡片模型工厂 `createMidwayCardModel`；`createMidwayShowroomModel` 对赤城/大黄蜂优先加载 `midway/hd/` 高清版，否则回退标准模型 |
-| `stage.ts` | `MidwayStage`：渐变天空着色器球（顶点着色器跟随相机避免远景裁切）、three.js `Water` 海面（512 反射目标、程序化法线贴图、`uSize=5.5`、`distortionScale` 0.85/1.9）、地平线雾、半球光+平行光、12 片云；7 套配色 `PALETTES` |
-| `fx.ts` | `MidwayFx`：Sprite 粒子池（`fire/smoke/flak/splash/spark`）与尾迹/水花贴图 |
-| `scene.ts` | `MidwayScene implements SceneRuntime`：舰队与 70 架机群池、序幕四种编队（`ijnMain`/`ijnKido`/`midway`/`usFleet`）与东岛机场沙盘、各幕动画/镜头/伤害状态、`setProgress` 时间轴同步、三维点选 `pickAt` |
+| `stage.ts` | `MidwayStage`：渐变天空着色器球（顶点着色器跟随相机避免远景裁切）、three.js `Water` 海面（512 反射目标、程序化法线贴图、`uSize=5.5`、`distortionScale` 0.85/1.9）、地平线雾、半球光+平行光、12 片云；7 套深蓝海色 `PALETTES`。构造后向 `Water` 注入深蓝海色：反射染色 `vec3(0.2,0.42,0.95)` 且 `reflectance*0.42`，最终 `mix(outgoingLight, vec3(0.003,0.03,0.09), 0.66)`；`fog.color = horizon.lerp(deep, prologue ? 0.78 : 0.62)` |
+| `fx.ts` | `MidwayFx`：Sprite 粒子池（`fire/smoke/flak/splash/spark`）；`makeWakeTexture()` 生成 256×1024 舰尾航迹（画布下沿=近舰尾白沫，上沿=远端渐隐，V 形开尔文尾迹臂 + 细碎浪花，`destination-in` 纵向渐隐） |
+| `scene.ts` | `MidwayScene implements SceneRuntime`：舰队与 70 架机群池、序幕四种编队（`ijnMain`/`ijnKido`/`midway`/`usFleet`）与扩大后的东岛沙盘（192 棵 InstancedMesh 树林 + 19 棕榈）、各幕动画/镜头/伤害状态、按舰长定尺寸的尾迹平面、`setProgress` 时间轴同步、三维点选 `pickAt` |
 | `index.ts` | 组装 `ScenePack`（`order:10`、`audio:'ambient'`、`end.keepAnimating+freeLook`、`camera.freeLook 3–420`、`models` 31 项、`targets`） |
 
-- **镜头/时间线特点**：每幕在 `scene.ts` 内有独立 `setupXxx()/updateXxx(p)`，真实进度由导演机经 `driver.setProgress(progress)` 注入（`SceneRuntime.setProgress?`），`spent = progress × 时长`，首帧编译卡顿或低帧率时舞台、字幕与双卡仍严格同步；无播放器注入时退回按帧累计。镜头通过关键帧（`CamKey[]` + 平滑/CatmullRom 曲线）或跟随编队生成 `cameraGoal/lookGoal`，适配器再做 0.08/0.1 插值。大屏双卡固定在左右两缘，取景直接把编队保持在画面中部安全区，不再使用旧版单侧卡的 `shiftFraming()`。
-- **序幕五段**：不切导演步骤，在 60 秒内按 `p` 阈值确定性切换：`ijnMain`（0–12s 山本主力舰队：大和、长门、陆奥、凤翔、川内 + 4 艘警戒驱逐舰；低角度贴近大和号横移）→ `ijnKido`（12–24s 南云四航母箱形队 + 榛名/雾岛、利根/筑摩、长良、11 驱逐外圈；上空另有 4 组三机编队零战共 12 架，分处东南/西南/东北/西北四个方位与 220–380 m 高度盘旋护航）→ `midway`（24–36s 东岛机场沙盘 + 停机/滑跑/盘旋岸基机群 + B-17E/B-26/复仇者/水牛低空通场展示）→ `usFleet`（36–48s 第16特混舰队企业/大黄蜂与第17特混舰队约克城各自成队，横向拉开）→ 双方指挥官全景收束（48–60s 仍在 `usFleet`，相机拉远使两支舰队同框）。序幕舰艇统一航向 `PROLOGUE_SHIP_YAW = 1.48`，让镜头看到舰体侧面；编队间距按真实编队关系示意压缩（航母约 600–720 m，护航舰外圈约 1–1.2 km；两支特混舰队「相距数百海里」，画面压缩至约 1.8 km），舰卡/字幕注明「画面间距为示意压缩」。
+- **镜头/时间线特点**：每幕在 `scene.ts` 内有独立 `setupXxx()/updateXxx(p)`，真实进度由导演机经 `driver.setProgress(progress)` 注入（`SceneRuntime.setProgress?`），`spent = progress × 时长`，首帧编译卡顿或低帧率时舞台、字幕与双卡仍严格同步；无播放器注入时退回按帧累计。镜头通过关键帧（`CamKey[]` + 平滑/CatmullRom 曲线）或跟随编队生成 `cameraGoal/lookGoal`，适配器做帧率无关的指数平滑（`1 - exp(-dt·k)`，60fps 下约等于旧版 0.08/0.1 插值）；`SceneRuntime.cameraCut` 置真时直接硬切到目标机位。中途岛在换幕与序幕四段编队模式切换（48/96/144/192s）时使用硬切，避免镜头横跨海面；大屏双卡固定在左右两缘，取景直接把编队保持在画面中部安全区，不再使用旧版单侧卡的 `shiftFraming()`。
+- **序幕五段**：不切导演步骤，在 228 秒内（19 条字幕每条 12 秒，五段 48/48/48/48/36 秒）按 `p` 阈值确定性切换：`ijnMain`（0–48s 山本主力舰队：大和、长门、陆奥、凤翔（前移至 `(-56, -18)`）、川内 + 4 艘警戒驱逐舰；先全景再压低贴近大和号横移特写，最后略拉远）→ `ijnKido`（48–96s 南云四航母箱形队 + 榛名/雾岛、利根/筑摩、长良、11 驱逐外圈；不显示空中飞机；镜头贴近航母群后拉高绕至外侧展示警戒圈）→ `midway`（96–144s 扩大后的东岛：沙滩约 228×148 单位、草地约 208×128、礁盘约 308×212，8 片林地共 192 棵 InstancedMesh 乔木 + 19 棵棕榈 + 20 丛林缘灌木；机场较旧版收缩，主跑道 96×5.2、斜跑道 80×4.0/72×3.4，停机坪 36×38/30×26/26×16/16×14，保留机库/营房/油库/塔台/防空阵地，水上飞机坡道外移至 `(66,58)`；22 架岸基飞机全部停放机场——西机坪 B-17E/B-26、东机坪 F4F/SBD/TBF、东南机坪 F4F/F2A/SBD、坡道旁 PBY，不安排起飞、滑跑、盘旋或通场；镜头按字幕节点从全岛俯瞰依次推近四组停放机群再拉远）→ `usFleet`（144–192s 第16特混舰队企业/大黄蜂与第17特混舰队约克城各自成队：先贴近 TF16，再拉高俯瞰两队相隔的洋面，最后推向约克城；舰艇相对距离较旧版拉开约 1.5 倍）→ 双方指挥官全景收束（192–228s 仍在 `usFleet`，相机压低俯角缓缓拉远使两支舰队同框）。序幕空中飞机全部隐藏（山本主力与机动部队零战直卫/护航编队不显示）；序幕与五幕海水统一为深蓝海色（`stage.ts` 注入深蓝 `deepSea` 混合）；序幕舰艇统一航向 `PROLOGUE_SHIP_YAW = 1.48`，让镜头看到舰体侧面；编队间距按真实编队关系示意压缩（日军航母箱形队约 600–700 m、护航外圈约 1 km；第16特混舰队企业/大黄蜂相距约 1.0 km、编队跨度约 1.4×2.2 km；第17特混舰队护航舰距约克城约 0.8 km；两支特混舰队中心相距约 1.7 km、最内侧护航舰间约 0.7 km 水域，「相距数百海里」为史实距离），舰卡/字幕注明「画面间距为示意压缩」；所有舰艇尾迹为近舰尾白沫 + V 形开尔文渐隐贴图，尺寸随舰长缩放。
 - **模型与贴图策略**：场景实例通过 `getMidwayMaster` 缓存主副本并 `clone(true)` 共享几何/材质；卡片/小窗预览走 `createMidwayCardModel` 每次独立加载，便于 `ModelPreview` 卸载时安全释放；展厅走 `createMidwayShowroomModel`，对有高清版的模型（`HD_MODEL_FILES`: `akagi`、`hornet`）加载 `static/models/midway/hd/<file>.glb`，否则回退标准模型。`MODEL_VERSION` 查询参数（当前 `'5'`）用于替换 GLB 后破除浏览器长期缓存。场景 LOD 与展厅 HD 的取舍：赤城 HD 247,577 面/场景 LOD 132,584 面（53.6%）；大黄蜂 HD 347,401 面/场景 LOD 170,909 面（49.2%）；HD 贴图 ≤2048 WebP，LOD 贴图 ≤1024 WebP，均 Meshopt 压缩。B-17E、B-26、九七舰攻无独立 `hd/` 目录，直接以高清重制版替换标准 GLB（B-17E 约 13.5 万面/26 贴图、B-26 约 10.6 万面/18 贴图 2048 宽、九七舰攻约 9.1 万面/23 贴图），剧场与展厅共用。
 - **点选目标 id 映射**（同名模型复用）：`mutsu→mutsu`、`kirishima→kirishima`、`sendai→sendai`、`tone1→tone`、`tone2→chikuma`、`isuzu→nagara`、`kagero1..11→arashi/hagikaze/nowaki/maikaze/kazagumo/makigumo/yugumo/isokaze/urakaze/tanikaze/hamakaze`、`mainDd1..4→ayanami/isonami/shikinami/uranami`、`neworleans1..3→neworleans/minneapolis/astoria`、`porter1..6→phelps/worden/balch/porter/hammann/hughes`；详见 `scene.ts` 的 `FLEET_TARGET` 与 `targets.ts`。
 
@@ -280,7 +281,7 @@
 
 - **首屏分包**：路由懒加载 `Home`/`TheaterScene`；`createDriver` 动态 `import('./drivers/ThreeAdapter')`；场景包 `runtime` 动态 `import('./scene')`；卡片模型/场景模型按需加载，音频 `preload='none'`。
 - **加载体验**：`useScene` 负责 loading/error 状态；运行时 `ready` 完成后才淡入；`attachRenderer` 允许运行时提前创建 PMREM 等 GPU 资源。
-- **渲染性能**：像素比上限 2；持续低于约 33fps 时降分辨率（步进 0.1/0.15，下限 0.75，3 秒冷却，不回升）；中途岛飞机以对象池复用（总计 70 架），爆炸/烟雾用 Sprite 池；海面反射目标 512×512；场景雾裁远 170–860 使远处水天融合。
+- **渲染性能**：像素比上限 2；持续低于约 33fps 时降分辨率（步进 0.1/0.15，下限 0.75，3 秒冷却，不回升）；中途岛飞机以对象池复用（总计 70 架），爆炸/烟雾用 Sprite 池；海面反射目标 512×512；场景雾裁远 170–860（序幕 520–3000）使远处水天融合；中途岛树林的 192 根树干/主树冠/副树冠合并为 3 个 `InstancedMesh`，尾迹共享同一材质与贴图，避免成片树木与尾迹增加绘制调用。
 - **主线程卡顿保护与时间同步**：中途岛舞台优先采用导演机每帧注入的 `setProgress(progress)`（真实墙钟进度）驱动 `spent`，不受帧率影响；独立的按帧累计模式 `dt` 上限 0.25s。ThreeAdapter 普通 `dt` 上限 0.1s，避免切回标签页时大跳导致穿模/瞬移。
 - **旧分片自愈**：`main.ts` 监听 `vite:preloadError` 与路由动态加载失败，使用 `sessionStorage['scenario3d-stale-chunk-reload']`（15 秒内只刷新一次）自动刷新，解决发布新版后旧页面持有旧入口导致分包 404。
 - **连续播放过渡**：`director/sceneTransition.ts` 用 session 标记（`markSceneFadeIn` / `consumeSceneFadeIn`）让下一个场景淡入，切换前 250ms 渐隐并淡出音乐。

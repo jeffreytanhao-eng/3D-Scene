@@ -691,8 +691,8 @@ export const MIDWAY_TARGETS: Record<string, TargetInfo> = {
     sideTag: US,
     modelKey: 'pby',
     summary: bi(
-      '6月4日拂晓从东面展开搜索，5时34分报告“发现许多敌舰”，并用“AF”确认了中途岛。',
-      'Sweeping east at dawn on June 4, a PBY sighted “many ships” at 05:34 and confirmed “AF” as Midway.'
+      '6月4日拂晓从东面展开搜索，5时34分报告“发现许多敌舰”，美军由此确认日军机动部队的位置。',
+      'Sweeping east at dawn on June 4, a PBY sighted “many ships” at 05:34, giving the U.S. fleet the first confirmed location of the Japanese carriers.'
     ),
     specs: [
       spec('翼展', 'Wingspan', '31.7 m'),
@@ -871,7 +871,7 @@ export const MIDWAY_TARGETS: Record<string, TargetInfo> = {
     sideTag: IJN,
     modelKey: 'val',
     summary: bi(
-      '第六幕中，飞龙号的九九舰爆于 12 时左右突防并重创约克城号，是南云机动部队当天为数不多的反击战果。',
+      '第五幕中，飞龙号的九九舰爆于 12 时左右突防并重创约克城号，是南云机动部队当天为数不多的反击战果。',
       'In Act VI Hiryu’s Vals broke through around noon and crippled Yorktown — one of the Kido Butai’s few successful strikes that day.'
     ),
     specs: [

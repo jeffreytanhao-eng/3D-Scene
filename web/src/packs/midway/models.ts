@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { createHoshoModel } from './hosho'
 
 export type PlaneModelKey = 'pby' | 'zero' | 'kate' | 'wildcat' | 'tbd' | 'sbd' | 'val' | 'buffalo' | 'avenger' | 'b17e' | 'b26'
 export type MidwayModelKey =
@@ -723,6 +724,8 @@ function prepareAircraft(root: THREE.Object3D, key: keyof typeof CRAFT): THREE.G
 }
 
 async function buildPrepared(key: MidwayModelKey, hd = false): Promise<THREE.Group> {
+  // 凤翔号使用程序化精细模型重建（全通木甲板、右舷舰桥/三脚桅、折叠烟囱、升降机与拦阻索）
+  if (key === 'hosho') return createHoshoModel()
   const raw = await loadRaw(key, hd)
   if (key in CARRIERS) return prepareCarrier(raw, key as keyof typeof CARRIERS)
   return prepareAircraft(raw, key as keyof typeof CRAFT)

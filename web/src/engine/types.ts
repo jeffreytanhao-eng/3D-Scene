@@ -21,6 +21,8 @@ export interface SceneRuntime {
   readonly lookGoal: THREE.Vector3
   /** 可选的相机上方向目标（用于特殊镜头滚转） */
   readonly upGoal?: THREE.Vector3
+  /** 可选：置为 true 时适配器在下一帧直接切镜到 cameraGoal/lookGoal，用于换场硬切 */
+  cameraCut?: boolean
   /** 资源就绪后再淡入，避免黑屏后突然出现；不提供表示同步就绪 */
   ready?: Promise<void>
   /** 幕次切换，phase 即分镜步骤 id */

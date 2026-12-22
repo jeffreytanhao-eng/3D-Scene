@@ -116,7 +116,6 @@ const pair = computed(() => {
             <blockquote v-if="card.quote" class="duel-quote">{{ card.quote }}</blockquote>
           </template>
         </article>
-        <span class="duel-vs" aria-hidden="true">VS</span>
       </div>
     </div>
 
@@ -297,25 +296,6 @@ const pair = computed(() => {
 }
 .tone-ijn .duel-quote { border-left-color: rgba(255, 128, 105, .5); }
 
-.duel-vs {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid rgba(190, 150, 95, .55);
-  border-radius: 50%;
-  background: rgba(8, 12, 20, .92);
-  color: #e7c48d;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: .04em;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
 .card-toggle { display: none; }
 
 /* 桌面宽屏：左箭头贴在左卡外侧，右箭头贴在右卡外侧 */
@@ -386,7 +366,6 @@ const pair = computed(() => {
   .duel-params dd { font-size: 9px; }
   .duel-quote { font-size: 8.5px; line-height: 1.55; }
   .duel-meta { font-size: 8px; }
-  .duel-vs { width: 22px; height: 22px; font-size: 7.5px; }
   .dual-card :deep(.act-arrow.prev) { left: -10px; }
   .dual-card :deep(.act-arrow.next) { right: -10px; }
 }

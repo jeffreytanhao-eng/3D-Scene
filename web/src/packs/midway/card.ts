@@ -94,7 +94,7 @@ const PROLOGUE_KIDO = {
   }
 }
 
-/** 中途岛序幕 + 六幕双主角卡：左侧美军、右侧日军，同一幕并排对照；卡片展示指挥官肖像与历史照片 */
+/** 中途岛序幕 + 五幕双主角卡：左侧美军、右侧日军，同一幕并排对照；卡片展示指挥官肖像与历史照片 */
 export const MIDWAY_CARD: DualCardSpec = {
   layout: 'dual',
   side: 'right',
@@ -138,17 +138,17 @@ export const MIDWAY_CARD: DualCardSpec = {
       },
       stages: [
         {
-          at: 0.1,
+          at: 24 / 228,
           left: PROLOGUE_US_CARRIERS,
           right: PROLOGUE_MAIN_BODY
         },
         {
-          at: 0.2,
+          at: 48 / 228,
           left: PROLOGUE_US_CARRIERS,
           right: PROLOGUE_KIDO
         },
         {
-          at: 0.4,
+          at: 96 / 228,
           left: {
             sideTag: SIDE_US,
             tone: 'us',
@@ -167,8 +167,8 @@ export const MIDWAY_CARD: DualCardSpec = {
               { label: { zh: '海军岸基飞机', en: 'USN shore-based' }, value: { zh: 'PBY-5 卡特琳娜 · TBF-1 复仇者', en: 'PBY-5 · TBF-1' } }
             ],
             quote: {
-              zh: '陆航的 B-17E 与 B-26 从东岛起飞参战；陆战队 VMF-221、VMSB-241 与海军 TBF-1、PBY 分队也全部升空迎敌。',
-              en: 'USAAF B-17Es and B-26s flew from Eastern Island, while VMF-221, VMSB-241, the TBF-1 detachment and PBYs all rose to meet the raid.'
+              zh: '陆航的 B-17E 与 B-26 停驻东岛机场；陆战队 VMF-221、VMSB-241 与海军 TBF-1、PBY 分队也在机场待命。',
+              en: 'USAAF B-17Es and B-26s stood parked on Eastern Island, while VMF-221, VMSB-241, the TBF-1 detachment and PBYs waited at the airfield.'
             }
           },
           right: {
@@ -195,7 +195,7 @@ export const MIDWAY_CARD: DualCardSpec = {
           }
         },
         {
-          at: 0.6,
+          at: 144 / 228,
           left: {
             sideTag: SIDE_US,
             tone: 'us',
@@ -242,7 +242,7 @@ export const MIDWAY_CARD: DualCardSpec = {
           }
         },
         {
-          at: 0.8,
+          at: 192 / 228,
           left: {
             sideTag: SIDE_US,
             tone: 'us',
@@ -332,13 +332,14 @@ export const MIDWAY_CARD: DualCardSpec = {
           zh: '南云忠一中将坐镇赤城号，指挥赤城、加贺、苍龙、飞龙四艘航母组成的机动部队。',
           en: 'Vice Admiral Chūichi Nagumo directed the four carriers Akagi, Kaga, Soryu and Hiryu from Akagi’s bridge.'
         }
-      }
-    },
-    contact: {
-      left: {
+      },
+      stages: [
+        {
+          at: 0.4,
+          left: {
         sideTag: SIDE_US,
         tone: 'us',
-        eyebrow: { zh: '第二幕 · 拂晓发现', en: 'ACT II · CONTACT' },
+        eyebrow: { zh: '第一幕 · 拂晓发现', en: 'ACT I · CONTACT' },
         title: { zh: 'PBY-5 卡特琳娜', en: 'PBY-5 Catalina' },
         meta: { zh: '联合飞机公司 PBY-5 · 远程侦察水上飞机', en: 'Consolidated PBY-5 · long-range patrol flying boat' },
         photo: {
@@ -353,14 +354,14 @@ export const MIDWAY_CARD: DualCardSpec = {
           { label: { zh: '任务', en: 'Role' }, value: { zh: '远程搜索 / 侦察', en: 'Search / reconnaissance' } }
         ],
         quote: {
-          zh: '6月4日拂晓从东面展开搜索，5时34分报告“发现许多敌舰”，并用“AF”确认了中途岛。',
-          en: 'Sweeping east at dawn on June 4, a PBY sighted “many ships” at 05:34 and confirmed “AF” as Midway.'
+          zh: '6月4日拂晓从东面展开搜索，5时34分报告“发现许多敌舰”，美军由此确认日军机动部队的位置。',
+          en: 'Sweeping east at dawn on June 4, a PBY sighted “many ships” at 05:34, giving the U.S. fleet the first confirmed location of the Japanese carriers.'
         }
       },
       right: {
         sideTag: SIDE_IJN,
         tone: 'ijn',
-        eyebrow: { zh: '第二幕 · 拂晓发现', en: 'ACT II · CONTACT' },
+        eyebrow: { zh: '第一幕 · 拂晓发现', en: 'ACT I · CONTACT' },
         title: { zh: '零式舰战 A6M2', en: 'Mitsubishi A6M2 Zero' },
         meta: { zh: '三菱 A6M2 零式舰上战斗机 · 舰队直卫', en: 'Mitsubishi A6M2 · fleet combat air patrol' },
         photo: {
@@ -379,12 +380,14 @@ export const MIDWAY_CARD: DualCardSpec = {
           en: 'The Zero kept watch over the fleet: superb range and agility, but no armor and no self-sealing tanks.'
         }
       }
+        }
+      ]
     },
     firstWave: {
       left: {
         sideTag: SIDE_US,
         tone: 'us',
-        eyebrow: { zh: '第三幕 · 空袭中途岛', en: 'ACT III · MIDWAY UNDER ATTACK' },
+        eyebrow: { zh: '第二幕 · 空袭中途岛', en: 'ACT II · MIDWAY UNDER ATTACK' },
         title: { zh: 'F4F 野猫 Wildcat', en: 'Grumman F4F Wildcat' },
         meta: { zh: '格鲁曼 F4F-3 · VMF-221 陆战队战斗机中队', en: 'Grumman F4F-3 · VMF-221 Marine fighter squadron' },
         photo: {
@@ -406,7 +409,7 @@ export const MIDWAY_CARD: DualCardSpec = {
       right: {
         sideTag: SIDE_IJN,
         tone: 'ijn',
-        eyebrow: { zh: '第三幕 · 空袭中途岛', en: 'ACT III · MIDWAY UNDER ATTACK' },
+        eyebrow: { zh: '第二幕 · 空袭中途岛', en: 'ACT II · MIDWAY UNDER ATTACK' },
         title: { zh: '九七舰攻 B5N2', en: 'Nakajima B5N2 “Kate”' },
         meta: { zh: '中岛 B5N2 · 第一攻击波水平/鱼雷轰炸机', en: 'Nakajima B5N2 · level/torpedo bomber of the first wave' },
         photo: {
@@ -424,13 +427,62 @@ export const MIDWAY_CARD: DualCardSpec = {
           zh: '九七舰攻是机动部队的主力攻击机；空袭中途岛时挂载 800 公斤陆用炸弹，专为轰炸机场而设。',
           en: 'The B5N2 was the Kido Butai’s principal strike aircraft: for Midway it carried 800 kg land bombs meant for airfields.'
         }
-      }
+      },
+      stages: [
+        {
+          at: 0.75,
+          left: {
+            sideTag: SIDE_US,
+            tone: 'us',
+            eyebrow: { zh: '第二幕 · 陆航反击', en: 'ACT II · USAAF COUNTERSTRIKE' },
+            title: { zh: 'B-17E 与 B-26 岸基轰炸机', en: 'USAAF B-17E & B-26' },
+            meta: { zh: '美国陆军航空兵 · 中途岛岸基轰炸机分队', en: 'U.S. Army Air Forces · Midway-based bomber detachments' },
+            photo: {
+              src: b26Midway,
+              caption: { zh: '1942年6月，中途岛：B-26 机组与座机（默里中尉）', en: 'Midway, June 1942: Lt. James Muri’s B-26 crew and aircraft' },
+              credit: 'USAAF'
+            },
+            params: [
+              { label: { zh: 'B-17E', en: 'B-17E' }, value: { zh: '17 架 · 高空水平轰炸', en: '17 · high-level bombing' } },
+              { label: { zh: 'B-26', en: 'B-26' }, value: { zh: '4 架 · 低空鱼雷/轰炸突击', en: '4 · low-level torpedo/bomb runs' } },
+              { label: { zh: '出击时间', en: 'Timing' }, value: { zh: '6月4日上午', en: 'Morning, June 4' } },
+              { label: { zh: '战果', en: 'Result' }, value: { zh: '未直接命中航母', en: 'No direct carrier hits' } }
+            ],
+            quote: {
+              zh: '陆航 B-17E 与 B-26 从东岛起飞反击南云舰队；未能直接命中航母，却证明中途岛航空兵仍在，迫使日军无法从容换装。',
+              en: 'B-17Es and B-26s rose from Eastern Island to strike Nagumo’s fleet; they scored no direct carrier hits, but showed Midway’s air power was intact and kept the Japanese from rearming in peace.'
+            }
+          },
+          right: {
+            sideTag: SIDE_IJN,
+            tone: 'ijn',
+            eyebrow: { zh: '第二幕 · 换装两难', en: 'ACT II · THE REARMING DILEMMA' },
+            title: { zh: '赤城 Akagi · 南云忠一', en: 'Akagi · Nagumo’s Dilemma' },
+            meta: { zh: '机动部队旗舰 · 换装陆用炸弹与迟来的侦察报告', en: 'Flagship of the Kido Butai · land-bomb rearming and a late scout report' },
+            photo: {
+              src: akagi,
+              caption: { zh: '1942年4月，赤城号飞行甲板', en: 'Flight deck of Akagi, April 1942' },
+              credit: 'IJN / public domain'
+            },
+            params: [
+              { label: { zh: '07:00', en: '07:00' }, value: { zh: '友永请求再次攻击中途岛', en: 'Tomonaga requests a second strike' } },
+              { label: { zh: '换装命令', en: 'Rearm' }, value: { zh: '鱼雷换装陆用炸弹', en: 'Torpedoes swapped for land bombs' } },
+              { label: { zh: '07:28', en: '07:28' }, value: { zh: '利根 4 号机报告发现美舰', en: 'Tone No. 4 reports U.S. ships' } },
+              { label: { zh: '侦察失误', en: 'Scout gap' }, value: { zh: '搜索扇区缺口 · 4 号机延误', en: 'Search gap · No. 4 delayed' } }
+            ],
+            quote: {
+              zh: '南云此前不知道美军航母就在附近；直到下令换装陆用炸弹后，利根 4 号机迟来的报告才让日军发现美舰，他随即陷入继续轰炸中途岛还是迎击美舰的两难。',
+              en: 'Nagumo had no idea U.S. carriers were nearby. Only after ordering the rearm with land bombs did Tone No. 4’s delayed report reveal American ships, leaving him torn between striking Midway again and meeting the U.S. fleet.'
+            }
+          }
+        }
+      ]
     },
     torpedo: {
       left: {
         sideTag: SIDE_US,
         tone: 'us',
-        eyebrow: { zh: '第四幕 · 鱼雷机悲歌', en: 'ACT IV · THE TORPEDO SQUADRONS' },
+        eyebrow: { zh: '第三幕 · 鱼雷机悲歌', en: 'ACT III · THE TORPEDO SQUADRONS' },
         title: { zh: 'TBD-1 毁灭者', en: 'Douglas TBD-1 Devastator' },
         meta: { zh: '道格拉斯 TBD-1 · 舰载鱼雷轰炸机', en: 'Douglas TBD-1 · carrier torpedo bomber' },
         photo: {
@@ -452,7 +504,7 @@ export const MIDWAY_CARD: DualCardSpec = {
       right: {
         sideTag: SIDE_IJN,
         tone: 'ijn',
-        eyebrow: { zh: '第四幕 · 鱼雷机悲歌', en: 'ACT IV · THE TORPEDO SQUADRONS' },
+        eyebrow: { zh: '第三幕 · 鱼雷机悲歌', en: 'ACT III · THE TORPEDO SQUADRONS' },
         title: { zh: '零式舰战 A6M2', en: 'Mitsubishi A6M2 Zero' },
         meta: { zh: '三菱 A6M2 · 舰队直卫 CAP', en: 'Mitsubishi A6M2 · fleet CAP' },
         photo: {
@@ -476,7 +528,7 @@ export const MIDWAY_CARD: DualCardSpec = {
       left: {
         sideTag: SIDE_US,
         tone: 'us',
-        eyebrow: { zh: '第五幕 · 俯冲五分钟', en: 'ACT V · FIVE MINUTES OF DIVE BOMBING' },
+        eyebrow: { zh: '第四幕 · 俯冲五分钟', en: 'ACT IV · FIVE MINUTES OF DIVE BOMBING' },
         title: { zh: 'SBD 无畏 Dauntless', en: 'Douglas SBD Dauntless' },
         meta: { zh: '道格拉斯 SBD · 舰载侦察轰炸机', en: 'Douglas SBD · carrier scout bomber' },
         photo: {
@@ -498,7 +550,7 @@ export const MIDWAY_CARD: DualCardSpec = {
       right: {
         sideTag: SIDE_IJN,
         tone: 'ijn',
-        eyebrow: { zh: '第五幕 · 俯冲五分钟', en: 'ACT V · FIVE MINUTES OF DIVE BOMBING' },
+        eyebrow: { zh: '第四幕 · 俯冲五分钟', en: 'ACT IV · FIVE MINUTES OF DIVE BOMBING' },
         title: { zh: '苍龙 Soryu', en: 'IJN Soryu' },
         meta: { zh: '苍龙级航空母舰 · 第二航空战队', en: 'Soryu-class carrier · Carrier Division 2' },
         photo: {
@@ -522,7 +574,7 @@ export const MIDWAY_CARD: DualCardSpec = {
       left: {
         sideTag: SIDE_US,
         tone: 'us',
-        eyebrow: { zh: '第六幕 · 飞龙反击与终局', en: 'ACT VI · HIRYU’S STRIKE AND THE END' },
+        eyebrow: { zh: '第五幕 · 飞龙反击与终局', en: 'ACT V · HIRYU’S STRIKE AND THE END' },
         title: { zh: '约克城 Yorktown', en: 'USS Yorktown (CV-5)' },
         meta: { zh: '约克城级航空母舰 · 第17特混舰队旗舰', en: 'Yorktown-class carrier · flagship of Task Force 17' },
         photo: {
@@ -544,7 +596,7 @@ export const MIDWAY_CARD: DualCardSpec = {
       right: {
         sideTag: SIDE_IJN,
         tone: 'ijn',
-        eyebrow: { zh: '第六幕 · 飞龙反击与终局', en: 'ACT VI · HIRYU’S STRIKE AND THE END' },
+        eyebrow: { zh: '第五幕 · 飞龙反击与终局', en: 'ACT V · HIRYU’S STRIKE AND THE END' },
         title: { zh: '飞龙 Hiryu', en: 'IJN Hiryu' },
         meta: { zh: '飞龙级航空母舰 · 第二航空战队', en: 'Hiryu-class carrier · Carrier Division 2' },
         photo: {
@@ -566,3 +618,8 @@ export const MIDWAY_CARD: DualCardSpec = {
     }
   }
 }
+
+// 第二幕 12s 起（友永请求再次攻击、南云下令换装）右侧卡片切换为赤城号与换装两难，左侧仍保持野猫
+const fwAct = MIDWAY_CARD.acts.firstWave
+const akagiDilemma = fwAct.stages?.[0]?.right
+if (akagiDilemma) fwAct.stages?.unshift({ at: 0.375, left: fwAct.left, right: akagiDilemma })

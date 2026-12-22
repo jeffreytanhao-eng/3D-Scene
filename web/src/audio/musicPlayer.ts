@@ -3,18 +3,20 @@ import globalTrack from './Weightless Void.mp3'
 import missionTrack from './Departure Point.mp3'
 import momentsTrack from './Beyond the Event Horizon.mp3'
 import marsTrack from './Beyond the Event Horizon - Mars.mp3'
+import prologueTrack from './The Storm Is Coming.mp3'
 
-export type MusicTrack = 'ambient' | 'mission' | 'moments' | 'mars'
+export type MusicTrack = 'ambient' | 'mission' | 'moments' | 'mars' | 'prologue'
 
 const SOURCES: Record<MusicTrack, string> = {
   ambient: globalTrack,
   mission: missionTrack,
   moments: momentsTrack,
-  mars: marsTrack
+  mars: marsTrack,
+  prologue: prologueTrack
 }
 /** 背景音量刻意压低，只做环境垫底，不抢解说 */
-const VOLUMES: Record<MusicTrack, number> = { ambient: 0.18, mission: 0.26, moments: 0.24, mars: 0.24 }
-const TRACKS: MusicTrack[] = ['ambient', 'mission', 'moments', 'mars']
+const VOLUMES: Record<MusicTrack, number> = { ambient: 0.18, mission: 0.26, moments: 0.24, mars: 0.24, prologue: 0.26 }
+const TRACKS: MusicTrack[] = ['ambient', 'mission', 'moments', 'mars', 'prologue']
 
 /** 音乐总开关状态，供右下角按钮与场景切换共用 */
 export const musicEnabled = ref(false)

@@ -192,11 +192,21 @@ export class ThreeAdapter implements SceneDriver {
     if (this.camera) {
       const mission = this.apollo ?? this.mars ?? this.packRuntime
       if (mission && !this.freeLook && !this.pauseLook) {
-        if ('upGoal' in mission && mission.upGoal) this.camera.up.lerp(mission.upGoal, 0.08).normalize()
-        else this.camera.up.lerp(new THREE.Vector3(0, 1, 0), 0.08).normalize()
+        // 帧率无关的指数平滑（60fps 下约等于旧版 0.08 / 0.10 插值，低帧率时不拖尾）
+        const posAlpha = 1 - Math.exp(-dt * 4.8)
+        const lookAlpha = 1 - Math.exp(-dt * 6.3)
         const goal = this.fitPortraitGoal(mission.cameraGoal, mission.lookGoal, this.portraitGoal)
-        this.camera.position.lerp(goal, 0.08)
-        this.cameraLook.lerp(mission.lookGoal, 0.1)
+        if ('cameraCut' in mission && mission.cameraCut) {
+          this.camera.position.copy(goal)
+          this.cameraLook.copy(mission.lookGoal)
+          this.camera.up.set(0, 1, 0)
+          mission.cameraCut = false
+        } else {
+          if ('upGoal' in mission && mission.upGoal) this.camera.up.lerp(mission.upGoal, posAlpha).normalize()
+          else this.camera.up.lerp(new THREE.Vector3(0, 1, 0), posAlpha).normalize()
+          this.camera.position.lerp(goal, posAlpha)
+          this.cameraLook.lerp(mission.lookGoal, lookAlpha)
+        }
         // 暂停自由观察后恢复播放：回位过程中继续保持防穿模，避免直线插值穿过天体或模型
         if (this.pauseReturning && this.pauseLimits) {
           this.pushOutOfObstacles(this.camera.position, this.pauseLimits)
@@ -268,7 +278,10 @@ export class ThreeAdapter implements SceneDriver {
     if (!this.camera) return
     const distance = this.camera.position.distanceTo(this.cameraLook)
     const far = distance > 1000 ? Math.max(2000, distance * 2.2 + 400) : 2000
-    const near = distance > 1400 ? Math.max(0.001, distance * 0.002) : 0.001
+    // 场景包镜头距离多在数十至数百单位：按距离抬高近裁面，避免 near=0.001 时深度精度不足导致模型/地面闪烁
+    const near = this.packRuntime
+      ? Math.min(2, Math.max(0.05, distance * 0.01))
+      : distance > 1400 ? Math.max(0.001, distance * 0.002) : 0.001
     if (this.camera.far !== far || this.camera.near !== near) {
       this.camera.near = near
       this.camera.far = far

@@ -235,8 +235,8 @@ const MIDWAY_EXHIBITS: ShowroomExhibit[] = [
   // 轻型航母
   midwayExhibit('hosho', 'hosho', 'lightCarrier', {
     modelNote: bi(
-      '原模型不含贴图，本项目按 IJN 涂装重制：舰体与上层建筑为日军灰、水线下为舰底红；飞行甲板为木纹并绘有白色中线与艏部日之丸（场景中舰底位于海面以下）。',
-      'The source asset had no textures. Repainted to an IJN scheme: IJN gray hull and superstructure, red anti-fouling bottom, and a wooden flight deck with white centerline and bow hinomaru (the bottom sits below the waterline in scenes).'
+      '程序化精细重建：全通木制飞行甲板（木纹、白色虚线中线、艏部日之丸、两部升降机与艉部拦阻索）、灰漆舰体与舷窗、右舷前部小型舰桥与三脚桅、折叠双烟囱、舷侧炮廓与高炮、救生艇、吊车及两架 B4Y 舰攻（场景中舰底位于海面以下）。',
+      'Rebuilt as a detailed procedural model: full-length wooden flight deck (planks, dashed centerline, bow hinomaru, two elevators and stern arresting wires), grey hull with portholes, small forward starboard bridge and tripod mast, folded twin funnels, casemate guns and AA mounts, boats, crane and two B4Y attack aircraft (the bottom sits below the waterline in scenes).'
     )
   }),
   midwayExhibit('ryujo', 'ryujo', 'lightCarrier'),
@@ -295,8 +295,8 @@ const MIDWAY_EXHIBITS: ShowroomExhibit[] = [
   midwayExhibit('wildcat', 'wildcat', 'aircraft'),
   midwayExhibit('buffalo', 'buffalo', 'aircraft', {
     modelNote: bi(
-      '高清 GLB（约 4.55 万三角面，1024 贴图 WebP，Meshopt 压缩），机头与机长归一（0.81 单位≈8.1 米）；序幕中途岛机群中停车展示并低空通场。',
-      'HD GLB (about 45.5k triangles, 1024 px WebP textures, Meshopt compression), nose and length normalized (0.81 units ≈ 8.1 m); parked and flying by in the Midway prologue.'
+      '高清 GLB（约 4.55 万三角面，1024 贴图 WebP，Meshopt 压缩），机头与机长归一（0.81 单位≈8.1 米）；序幕中停放在东岛机场机坪待命。',
+      'HD GLB (about 45.5k triangles, 1024 px WebP textures, Meshopt compression), nose and length normalized (0.81 units ≈ 8.1 m); parked at Eastern Island airfield in the Midway prologue.'
     )
   }),
   midwayExhibit('avenger', 'avenger', 'aircraft', {
@@ -307,8 +307,8 @@ const MIDWAY_EXHIBITS: ShowroomExhibit[] = [
   }),
   midwayExhibit('b17e', 'b17e', 'aircraft', {
     modelNote: bi(
-      '高清重制：保留 26 张原始蒙皮/仪表贴图（主贴图 1024、WebP 压缩），约 13.5 万三角面与 135 万面源模型减面而来，Meshopt 压缩；机头/机长归一（2.27 单位≈22.7 米），序幕中沿东岛跑道滑跑并低空通场。',
-      'HD rework: keeps 26 original skin/instrument textures (main map 1024, WebP), about 135k triangles simplified from a 765k-triangle source, Meshopt compression; nose/length normalized (2.27 units ≈ 22.7 m), seen taxiing and flying by in the prologue.'
+      '高清重制：保留 26 张原始蒙皮/仪表贴图（主贴图 1024、WebP 压缩），约 13.5 万三角面与 135 万面源模型减面而来，Meshopt 压缩；机头/机长归一（2.27 单位≈22.7 米），序幕中停放在东岛机场西侧机坪。',
+      'HD rework: keeps 26 original skin/instrument textures (main map 1024, WebP), about 135k triangles simplified from a 765k-triangle source, Meshopt compression; nose/length normalized (2.27 units ≈ 22.7 m), parked on the west apron of Eastern Island in the prologue.'
     )
   }),
   midwayExhibit('b26', 'b26', 'aircraft', {

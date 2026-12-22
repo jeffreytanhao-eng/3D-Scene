@@ -92,7 +92,11 @@ export interface ScenePack {
   runtime?: (scene: THREE.Scene) => Promise<SceneRuntime>
 
   card?: CardSpec | DualCardSpec
-  audio?: { track?: 'ambient' | 'mission' | 'moments' | 'mars' }
+  audio?: {
+    track?: 'ambient' | 'mission' | 'moments' | 'mars' | 'prologue'
+    /** 按幕 id 覆盖背景音乐，例如中途岛序幕使用专属曲目 */
+    stepTracks?: Record<string, 'ambient' | 'mission' | 'moments' | 'mars' | 'prologue'>
+  }
   /** 卡片模型构建函数表：可同步返回程序化模型，也可异步加载 GLB，每次必须返回新实例 */
   models?: Record<string, () => THREE.Object3D | Promise<THREE.Object3D>>
   /** 暂停点选目标详情表：key 为运行时 pickAt 返回的目标 id */

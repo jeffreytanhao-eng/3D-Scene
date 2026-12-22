@@ -17,41 +17,41 @@ export interface StagePalette {
   cloudOpacity: number
 }
 
-/** 序幕与六幕对应的天空 / 海面 / 光照配色：拂晓前 → 暮色设伏 → 拂晓 → 上午 → 正午 → 午后 */
+/** 序幕与五幕对应的天空 / 海面 / 光照配色：拂晓前 → 暮色设伏 → 拂晓 → 上午 → 正午 → 午后 */
 export const PALETTES: Record<string, StagePalette> = {
   prologue: {
     zenith: 0x28568f, horizon: 0xe8bd98, sunColor: 0xffe0bd, sunDir: [0.45, 0.22, 0.86],
-    deep: 0x16426a, shallow: 0x4b85a8, hemiSky: 0xb4c9ea, hemiGround: 0x53657a,
+    deep: 0x041f45, shallow: 0x0a3a70, hemiSky: 0xb4c9ea, hemiGround: 0x53657a,
     dirColor: 0xfff0dc, dirIntensity: 2.5, cloudColor: 0xf6d9bd, cloudOpacity: 0.4
   },
   prelude: {
     zenith: 0x0a1630, horizon: 0x4a4a6a, sunColor: 0xffb07a, sunDir: [0.58, 0.07, 0.81],
-    deep: 0x081426, shallow: 0x1a3350, hemiSky: 0x3b4c70, hemiGround: 0x141c2c,
+    deep: 0x051c3c, shallow: 0x0a315f, hemiSky: 0x3b4c70, hemiGround: 0x141c2c,
     dirColor: 0xffb184, dirIntensity: 1.15, cloudColor: 0x5d607f, cloudOpacity: 0.32
   },
   contact: {
     zenith: 0x1d3a6b, horizon: 0xff9a66, sunColor: 0xffd0a0, sunDir: [0.62, 0.1, 0.78],
-    deep: 0x0e2544, shallow: 0x2b5273, hemiSky: 0x7388b0, hemiGround: 0x2a3145,
+    deep: 0x07244a, shallow: 0x0d3b6e, hemiSky: 0x7388b0, hemiGround: 0x2a3145,
     dirColor: 0xffc190, dirIntensity: 1.75, cloudColor: 0xffc7a6, cloudOpacity: 0.4
   },
   firstWave: {
     zenith: 0x235a9e, horizon: 0xa9cdea, sunColor: 0xfff3dd, sunDir: [0.36, 0.42, 0.83],
-    deep: 0x0c3358, shallow: 0x2d6b92, hemiSky: 0xa3c6ff, hemiGround: 0x3a4858,
+    deep: 0x062850, shallow: 0x0c437c, hemiSky: 0xa3c6ff, hemiGround: 0x3a4858,
     dirColor: 0xfff5e4, dirIntensity: 2.0, cloudColor: 0xf4f7fb, cloudOpacity: 0.42
   },
   torpedo: {
     zenith: 0x235ca8, horizon: 0xa9cfe8, sunColor: 0xfff6e6, sunDir: [0.32, 0.6, 0.73],
-    deep: 0x0f3a60, shallow: 0x35789e, hemiSky: 0xa9cbff, hemiGround: 0x3c4b5c,
+    deep: 0x072b57, shallow: 0x0d4680, hemiSky: 0xa9cbff, hemiGround: 0x3c4b5c,
     dirColor: 0xfff8ec, dirIntensity: 2.15, cloudColor: 0xf6f9fc, cloudOpacity: 0.38
   },
   dive: {
     zenith: 0x21589f, horizon: 0xb4d8ee, sunColor: 0xfff8ea, sunDir: [0.26, 0.78, 0.57],
-    deep: 0x0f3a62, shallow: 0x3a7fa8, hemiSky: 0xb2d2ff, hemiGround: 0x3e4e60,
+    deep: 0x072d5a, shallow: 0x0d4a84, hemiSky: 0xb2d2ff, hemiGround: 0x3e4e60,
     dirColor: 0xfffaf0, dirIntensity: 2.3, cloudColor: 0xf8fbfe, cloudOpacity: 0.4
   },
   endgame: {
     zenith: 0x274a86, horizon: 0xffb07a, sunColor: 0xffcf9a, sunDir: [0.56, 0.34, 0.75],
-    deep: 0x132c52, shallow: 0x3c6086, hemiSky: 0x8ea2c6, hemiGround: 0x2f3746,
+    deep: 0x08284f, shallow: 0x0d3e72, hemiSky: 0x8ea2c6, hemiGround: 0x2f3746,
     dirColor: 0xffc796, dirIntensity: 1.85, cloudColor: 0xffd2b0, cloudOpacity: 0.42
   }
 }
@@ -159,7 +159,7 @@ export class MidwayStage {
       waterNormals: this.waterNormalTex,
       sunDirection: this.sunDir.clone(),
       sunColor: 0xfff3dd,
-      waterColor: 0x0c3358,
+      waterColor: 0x082a55,
       distortionScale: 0.85,
       fog: true
     })
@@ -168,6 +168,16 @@ export class MidwayStage {
     this.water.frustumCulled = false
     this.waterMat = this.water.material as THREE.ShaderMaterial
     this.waterMat.uniforms.size.value = 5.5
+    // 把环境反射染成深蓝海色并略降反射占比，避免晨昏暖色天空把整片海面染成橙紫
+    this.waterMat.fragmentShader = this.waterMat.fragmentShader.replace(
+      'vec3 albedo = mix( ( sunColor * diffuseLight * 0.3 + scatter ) * getShadowMask(), reflectionSample + specularLight, reflectance );',
+      'vec3 tintedReflection = reflectionSample * vec3( 0.2, 0.42, 0.95 );\n\tvec3 albedo = mix( ( sunColor * diffuseLight * 0.3 + scatter ) * getShadowMask(), tintedReflection + specularLight * vec3( 0.82, 0.9, 1.0 ), reflectance * 0.42 );'
+    )
+    // 统一压成深蓝海色（线性空间），避免晨昏与正午水色偏灰紫/偏青
+    this.waterMat.fragmentShader = this.waterMat.fragmentShader.replace(
+      'gl_FragColor = vec4( outgoingLight, alpha );',
+      'vec3 deepSea = vec3( 0.003, 0.03, 0.09 );\n\tgl_FragColor = vec4( mix( outgoingLight, deepSea, 0.66 ), alpha );'
+    )
     scene.add(this.water)
 
     // 远处海面融入天际线雾色，避免海天交界生硬
@@ -219,8 +229,8 @@ export class MidwayStage {
     this.waterMat.uniforms.sunColor.value.copy(sunColor)
     this.waterMat.uniforms.waterColor.value.copy(deep).lerp(shallow, 0.32)
     // 远处雾色：地平线暖色向深海蓝压暗，避免整片海面被染成橙色
-    this.fog.color.copy(horizon).lerp(deep, 0.25)
-    // 序幕舰队按真实尺度拉开（跨度可达十余公里），放宽雾距；六幕仍用近景雾效
+    this.fog.color.copy(horizon).lerp(deep, id === 'prologue' ? 0.78 : 0.62)
+    // 序幕舰队按真实尺度拉开（跨度可达十余公里），放宽雾距；五幕仍用近景雾效
     if (id === 'prologue') {
       this.fog.near = 520
       this.fog.far = 3000
