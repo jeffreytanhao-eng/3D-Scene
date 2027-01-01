@@ -13,7 +13,7 @@ const cardModel = (key: MidwayModelKey) => () => createMidwayCardModel(key)
  */
 const pack: ScenePack = {
   id: 'midway',
-  version: '1.1.0',
+  version: '1.4.0',
   engine: 'space',
   accent: '#d9a45b',
   order: 10,

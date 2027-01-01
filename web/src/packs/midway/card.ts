@@ -7,10 +7,8 @@ import spruance from '@/assets/ww2/spruance.webp'
 import nagumo from '@/assets/ww2/nagumo.webp'
 import yamaguchi from '@/assets/ww2/yamaguchi.webp'
 import enterprise from '@/assets/ww2/enterprise.webp'
-import hornet from '@/assets/ww2/hornet.webp'
 import yorktown from '@/assets/ww2/yorktown.webp'
 import akagi from '@/assets/ww2/akagi.webp'
-import kaga from '@/assets/ww2/kaga.webp'
 import soryu from '@/assets/ww2/soryu.webp'
 import hiryu from '@/assets/ww2/hiryu.webp'
 import pby from '@/assets/ww2/pby.webp'
@@ -20,79 +18,9 @@ import kate from '@/assets/ww2/kate.webp'
 import tbd from '@/assets/ww2/tbd.webp'
 import sbd from '@/assets/ww2/sbd.webp'
 import b26Midway from '@/assets/ww2/b26-midway.webp'
-import yamato from '@/assets/ww2/yamato.webp'
 
 const SIDE_US = { zh: 'U.S. NAVY', en: 'U.S. NAVY' }
 const SIDE_IJN = { zh: 'IJN', en: 'IJN' }
-
-const PROLOGUE_US_CARRIERS = {
-  sideTag: SIDE_US,
-  tone: 'us' as const,
-  eyebrow: { zh: '序幕 · 美军航母', en: 'PROLOGUE · U.S. CARRIERS' },
-  title: { zh: '美军三艘航母', en: 'U.S. Carriers' },
-  meta: { zh: '第16特混舰队（企业、大黄蜂）· 第17特混舰队（约克城）', en: 'TF 16 (Enterprise, Hornet) · TF 17 (Yorktown)' },
-  photo: {
-    src: hornet,
-    caption: { zh: '1941年10月，大黄蜂号（CV-8）驶离汉普顿锚地', en: 'USS Hornet (CV-8) underway in Hampton Roads, October 1941' },
-    credit: 'U.S. Navy'
-  },
-  params: [
-    { label: { zh: '航空母舰', en: 'Carriers' }, value: { zh: '3 艘（企业、大黄蜂、约克城）', en: '3 · Enterprise, Hornet, Yorktown' } },
-    { label: { zh: '巡洋舰 / 驱逐舰', en: 'Cruisers / destroyers' }, value: { zh: '8 艘 / 15 艘', en: '8 / 15' } },
-    { label: { zh: '舰载机', en: 'Carrier aircraft' }, value: { zh: '约 230 架', en: '≈ 230' } },
-    { label: { zh: '岸基飞机', en: 'Midway-based' }, value: { zh: '约 119 架', en: '≈ 119' } }
-  ],
-  quote: {
-    zh: '约克城号在珊瑚海受创后仅用72小时抢修出航；尼米兹手中只有这三艘航母可以迎战。',
-    en: 'Yorktown was patched up in just 72 hours after Coral Sea; these three carriers were all Nimitz had to meet the Japanese fleet.'
-  }
-}
-
-const PROLOGUE_MAIN_BODY = {
-  sideTag: SIDE_IJN,
-  tone: 'ijn' as const,
-  eyebrow: { zh: '序幕 · 山本主力舰队', en: 'PROLOGUE · YAMAMOTO’S MAIN BODY' },
-  title: { zh: '山本主力舰队', en: 'Main Body' },
-  meta: { zh: '联合舰队主力 · 第一战队大和、长门、陆奥 / 凤翔 / 川内与警戒驱逐舰', en: 'Combined Fleet Main Body · BatDiv 1 Yamato, Nagato, Mutsu / Hosho / Sendai and escorts' },
-  photo: {
-    src: yamato,
-    caption: { zh: '大和号战列舰（Yamato）', en: 'Japanese battleship Yamato' },
-    credit: 'IJN / public domain'
-  },
-  params: [
-    { label: { zh: '战列舰', en: 'Battleships' }, value: { zh: '大和、长门、陆奥', en: 'Yamato, Nagato, Mutsu' } },
-    { label: { zh: '旗舰', en: 'Flagship' }, value: { zh: '大和号 · 山本五十六', en: 'Yamato · Yamamoto' } },
-    { label: { zh: '轻母 / 轻巡', en: 'Carrier / cruiser' }, value: { zh: '凤翔 / 川内', en: 'Hosho / Sendai' } },
-    { label: { zh: '警戒驱逐舰', en: 'Screen destroyers' }, value: { zh: '9 艘（第三驱逐舰战队）', en: '9 · DesRon 3' } }
-  ],
-  quote: {
-    zh: '大和号满载排水量逾 7.2 万吨、装备 9 门 460 毫米主炮，是联合舰队旗舰；山本主力远在机动部队后方跟进，中途岛海战中没有与美军水面舰艇交火。',
-    en: 'With nine 460 mm guns and more than 72,000 tons full load, Yamato was the Combined Fleet flagship; Yamamoto’s Main Body trailed Nagumo’s carriers and never engaged the U.S. fleet at Midway.'
-  }
-}
-
-const PROLOGUE_KIDO = {
-  sideTag: SIDE_IJN,
-  tone: 'ijn' as const,
-  eyebrow: { zh: '序幕 · 日军机动部队', en: 'PROLOGUE · THE KIDO BUTAI' },
-  title: { zh: '南云机动部队', en: 'Nagumo’s Kido Butai' },
-  meta: { zh: '第一航空舰队 · 四艘舰队航母全部编入机动部队', en: 'First Air Fleet · all four fleet carriers in the Kido Butai' },
-  photo: {
-    src: kaga,
-    caption: { zh: '加贺号航空母舰（Kaga）', en: 'Japanese aircraft carrier Kaga' },
-    credit: 'IJN / public domain'
-  },
-  params: [
-    { label: { zh: '舰队航母', en: 'Fleet carriers' }, value: { zh: '4 艘（赤城、加贺、苍龙、飞龙）', en: '4 · Akagi, Kaga, Soryu, Hiryu' } },
-    { label: { zh: '战列舰', en: 'Battleships' }, value: { zh: '榛名、雾岛', en: 'Haruna, Kirishima' } },
-    { label: { zh: '重巡 / 轻巡', en: 'Cruisers' }, value: { zh: '利根、筑摩 / 长良', en: 'Tone, Chikuma / Nagara' } },
-    { label: { zh: '驱逐舰 / 舰载机', en: 'Destroyers / aircraft' }, value: { zh: '11 艘 / 约 248 架', en: '11 / ≈ 248' } }
-  ],
-  quote: {
-    zh: '四艘舰队航母全部编入南云机动部队；山本的主力部队（大和、长门、陆奥、凤翔）在后方另行跟进。',
-    en: 'All four fleet carriers belonged to Nagumo’s Kido Butai; Yamamoto’s Main Body (Yamato, Nagato, Mutsu, Hosho) trailed separately.'
-  }
-}
 
 /** 中途岛序幕 + 五幕双主角卡：左侧美军、右侧日军，同一幕并排对照；卡片展示指挥官肖像与历史照片 */
 export const MIDWAY_CARD: DualCardSpec = {
@@ -103,7 +31,7 @@ export const MIDWAY_CARD: DualCardSpec = {
       left: {
         sideTag: SIDE_US,
         tone: 'us',
-        eyebrow: { zh: '序幕 · 密电破译', en: 'PROLOGUE · THE CIPHER' },
+        eyebrow: { zh: '序幕 · 山雨欲来', en: 'PROLOGUE · BEFORE THE STORM' },
         title: { zh: '切斯特·尼米兹', en: 'Chester W. Nimitz' },
         meta: { zh: '美国太平洋舰队总司令 · 珍珠港', en: 'Commander in Chief, U.S. Pacific Fleet · Pearl Harbor' },
         crew: [{ name: { zh: '切斯特·尼米兹', en: 'Chester W. Nimitz' }, role: { zh: '太平洋舰队总司令', en: 'C-in-C, U.S. Pacific Fleet' }, photo: nimitz }],
@@ -138,111 +66,11 @@ export const MIDWAY_CARD: DualCardSpec = {
       },
       stages: [
         {
-          at: 24 / 228,
-          left: PROLOGUE_US_CARRIERS,
-          right: PROLOGUE_MAIN_BODY
+          at: 54 / 198,
+          hidden: true
         },
         {
-          at: 48 / 228,
-          left: PROLOGUE_US_CARRIERS,
-          right: PROLOGUE_KIDO
-        },
-        {
-          at: 96 / 228,
-          left: {
-            sideTag: SIDE_US,
-            tone: 'us',
-            eyebrow: { zh: '序幕 · 中途岛岸基航空兵', en: 'PROLOGUE · MIDWAY-BASED AIR POWER' },
-            title: { zh: '中途岛岸基航空兵', en: 'Midway-Based Aircraft' },
-            meta: { zh: '东岛机场与桑德岛水上基地 · 陆战队、陆航与海军混编', en: 'Eastern Island airfield & Sand Island seaplane base · USMC, USAAF and USN' },
-            photo: {
-              src: b26Midway,
-              caption: { zh: '1942年6月，中途岛：B-26 机组与座机（默里中尉）', en: 'Midway, June 1942: Lt. James Muri’s B-26 crew and aircraft' },
-              credit: 'USAAF'
-            },
-            params: [
-              { label: { zh: '陆战队战斗机', en: 'USMC fighters' }, value: { zh: 'F4F-3 野猫 · F2A-3 水牛（VMF-221）', en: 'F4F-3 · F2A-3 (VMF-221)' } },
-              { label: { zh: '陆战队俯冲轰炸机', en: 'USMC scouts' }, value: { zh: 'SBD-2 无畏 · SB2U-3 守护者（VMSB-241）', en: 'SBD-2 · SB2U-3 (VMSB-241)' } },
-              { label: { zh: '陆航轰炸机', en: 'USAAF bombers' }, value: { zh: 'B-17E 空中堡垒 · B-26 掠夺者', en: 'B-17E · B-26' } },
-              { label: { zh: '海军岸基飞机', en: 'USN shore-based' }, value: { zh: 'PBY-5 卡特琳娜 · TBF-1 复仇者', en: 'PBY-5 · TBF-1' } }
-            ],
-            quote: {
-              zh: '陆航的 B-17E 与 B-26 停驻东岛机场；陆战队 VMF-221、VMSB-241 与海军 TBF-1、PBY 分队也在机场待命。',
-              en: 'USAAF B-17Es and B-26s stood parked on Eastern Island, while VMF-221, VMSB-241, the TBF-1 detachment and PBYs waited at the airfield.'
-            }
-          },
-          right: {
-            sideTag: SIDE_IJN,
-            tone: 'ijn',
-            eyebrow: { zh: '序幕 · 日军第一攻击波', en: 'PROLOGUE · THE FIRST WAVE' },
-            title: { zh: '日军第一攻击波', en: 'First Wave' },
-            meta: { zh: '友永丈市大尉指挥 · 108 架飞机空袭中途岛', en: 'Lt. Cmdr. Joichi Tomonaga · 108 aircraft against Midway' },
-            photo: {
-              src: kate,
-              caption: { zh: '1941年12月，九七舰攻（B5N2）飞越希卡姆机场', en: 'B5N2 “Kate” over Hickam Field, December 1941' },
-              credit: 'Japanese Navy / CC0'
-            },
-            params: [
-              { label: { zh: '水平轰炸机', en: 'Level bombers' }, value: { zh: 'B5N2 九七舰攻 · 36 架', en: '36 × B5N2' } },
-              { label: { zh: '俯冲轰炸机', en: 'Dive bombers' }, value: { zh: 'D3A1 九九舰爆 · 36 架', en: '36 × D3A1' } },
-              { label: { zh: '制空战斗机', en: 'Fighters' }, value: { zh: 'A6M2 零式 · 36 架', en: '36 × A6M2' } },
-              { label: { zh: '挂载', en: 'Ordnance' }, value: { zh: '800 kg 陆用炸弹 / 250 kg 炸弹', en: '800 kg land bombs / 250 kg' } }
-            ],
-            quote: {
-              zh: '第一攻击波原以为中途岛防御薄弱，却被岸基飞机与高射炮拦住；友永发回“需要第二次攻击”的电报。',
-              en: 'The first wave expected weak defenses, yet shore-based aircraft and flak hit back; Tomonaga radioed that a second strike was needed.'
-            }
-          }
-        },
-        {
-          at: 144 / 228,
-          left: {
-            sideTag: SIDE_US,
-            tone: 'us',
-            eyebrow: { zh: '序幕 · 美军特混舰队', en: 'PROLOGUE · THE U.S. TASK FORCES' },
-            title: { zh: '第16 · 第17特混舰队', en: 'Task Forces 16 & 17' },
-            meta: { zh: '两支航母特混舰队分别占位 · 中途岛东北海域', en: 'Two separate carrier task forces · waters northeast of Midway' },
-            photo: {
-              src: enterprise,
-              caption: { zh: '1939年4月，企业号（CV-6）', en: 'USS Enterprise (CV-6), April 1939' },
-              credit: 'U.S. Navy'
-            },
-            params: [
-              { label: { zh: '第16特混舰队', en: 'Task Force 16' }, value: { zh: '企业号、大黄蜂号 · 斯普鲁恩斯', en: 'Enterprise, Hornet · Spruance' } },
-              { label: { zh: '第17特混舰队', en: 'Task Force 17' }, value: { zh: '约克城号 · 弗莱彻', en: 'Yorktown · Fletcher' } },
-              { label: { zh: '护航兵力', en: 'Screen' }, value: { zh: '巡洋舰 8 艘 · 驱逐舰 15 艘', en: '8 cruisers · 15 destroyers' } },
-              { label: { zh: '伏击阵位', en: 'Ambush' }, value: { zh: '中途岛东北约 325 海里', en: '≈ 325 nm NE of Midway' } }
-            ],
-            quote: {
-              zh: '两支特混舰队并非挤在一起，而是各自保持护航环形队形、相距数百海里协同机动，等待日军机动部队进入攻击半径（画面间距为示意压缩）。',
-              en: 'The two task forces did not sail as one mass: each kept its own ring screen, operating hundreds of nautical miles apart while waiting for the Japanese carriers (display spacing compressed).'
-            }
-          },
-          right: {
-            sideTag: SIDE_IJN,
-            tone: 'ijn',
-            eyebrow: { zh: '序幕 · 日军机动部队', en: 'PROLOGUE · THE KIDO BUTAI' },
-            title: { zh: '南云机动部队', en: 'Nagumo’s Kido Butai' },
-            meta: { zh: '四艘航母成箱形队形 · 护卫舰艇在外围展开', en: 'Four carriers in a box formation · escorts ringing the perimeter' },
-            photo: {
-              src: akagi,
-              caption: { zh: '1942年4月，赤城号飞行甲板', en: 'Flight deck of Akagi, April 1942' },
-              credit: 'IJN / public domain'
-            },
-            params: [
-              { label: { zh: '航母队形', en: 'Carrier box' }, value: { zh: '赤城、加贺、苍龙、飞龙', en: 'Akagi, Kaga, Soryu, Hiryu' } },
-              { label: { zh: '战列舰', en: 'Battleships' }, value: { zh: '榛名、雾岛', en: 'Haruna, Kirishima' } },
-              { label: { zh: '巡逻警戒', en: 'Scouts' }, value: { zh: '利根、筑摩水上侦察机', en: 'Tone & Chikuma floatplanes' } },
-              { label: { zh: '驱逐舰警戒圈', en: 'Destroyer screen' }, value: { zh: '11 艘 · 长良号领队', en: '11 · led by Nagara' } }
-            ],
-            quote: {
-              zh: '四艘航母成箱形队列、彼此拉开间距，战列舰、巡洋舰与驱逐舰在更外圈展开警戒（画面间距为示意压缩）；山本的主力部队远在后方。',
-              en: 'The four carriers held a box formation with clear water between them, screened by battleships, cruisers and destroyers farther out (display spacing compressed); Yamamoto’s Main Body was far astern.'
-            }
-          }
-        },
-        {
-          at: 192 / 228,
+          at: 168 / 198,
           left: {
             sideTag: SIDE_US,
             tone: 'us',

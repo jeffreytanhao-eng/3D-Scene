@@ -9,8 +9,9 @@ const props = defineProps<{
   progress: number
   loop: boolean
   continuous: boolean
+  canRewind: boolean
 }>()
-const emit = defineEmits<{ start: []; stop: []; 'toggle-loop': []; 'toggle-continuous': []; next: [] }>()
+const emit = defineEmits<{ start: []; stop: []; 'replay-prev': []; 'toggle-loop': []; 'toggle-continuous': []; next: [] }>()
 </script>
 
 <template>
@@ -39,6 +40,13 @@ const emit = defineEmits<{ start: []; stop: []; 'toggle-loop': []; 'toggle-conti
         :aria-pressed="props.loop"
         @click="emit('toggle-loop')"
       >{{ t('director.loop') }}</button>
+      <button
+        v-if="props.status === 'interrupted'"
+        type="button"
+        class="replay"
+        :disabled="!props.canRewind"
+        @click="emit('replay-prev')"
+      >{{ t('director.replayPrev') }}</button>
       <button type="button" class="start" @click="emit('start')">{{ t('director.restart') }}</button>
       <button type="button" class="next" @click="emit('next')">{{ t('director.next') }}</button>
     </div>
@@ -65,7 +73,7 @@ const emit = defineEmits<{ start: []; stop: []; 'toggle-loop': []; 'toggle-conti
 .track span { display: block; height: 100%; background: var(--accent); transition: width .1s linear; }
 .state { color: var(--text-dim); font-size: 11px; }
 .state.interrupted { color: var(--warn); }
-.stop, .start, .loop, .next {
+.stop, .start, .loop, .next, .replay {
   padding: 7px 11px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -76,6 +84,8 @@ const emit = defineEmits<{ start: []; stop: []; 'toggle-loop': []; 'toggle-conti
 }
 .actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .start { border-color: rgba(77,163,255,.5); color: var(--text); }
+.replay { border-color: rgba(110,231,183,.55); color: #d7ffef; }
+.replay:disabled { opacity: .38; cursor: default; }
 .loop.active {
   border-color: rgba(77,163,255,.8);
   background: rgba(77,163,255,.16);
@@ -108,6 +118,6 @@ button:hover, .back:hover { color: var(--text); border-color: var(--accent); }
   .step > span { font-size: 9px; }
   .track { flex: 1; width: auto; height: 2px; }
   .state { display: none; }
-  .stop, .start, .loop, .next { padding: 4px 6px; border-radius: 6px; font-size: 10px; }
+  .stop, .start, .loop, .next, .replay { padding: 4px 6px; border-radius: 6px; font-size: 10px; }
 }
 </style>

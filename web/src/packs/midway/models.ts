@@ -57,7 +57,7 @@ const HD_MODEL_FILES: Partial<Record<MidwayModelKey, string>> = {
 }
 
 /** 文件改动后递增，避免长期缓存拿到旧模型 */
-const MODEL_VERSION = '5'
+const MODEL_VERSION = '6'
 
 /**
  * 展示与场景统一尺度：1 单位 ≈ 10 米。
@@ -91,7 +91,8 @@ const CARRIERS: Record<ShipModelKey, { length: number; kind: CarrierKind }> = {
 const CRAFT: Record<PlaneModelKey, { length: number; rotateY?: number; noFlip?: boolean }> = {
   pby: { length: 1.95 },
   zero: { length: 0.9 },
-  wildcat: { length: 0.88 },
+  // 野猫源模型机头本就在 +Z；尾翼截面比机头宽，自动判定会误翻，固定不翻转
+  wildcat: { length: 0.88, noFlip: true },
   sbd: { length: 1.0 },
   kate: { length: 1.0, rotateY: -Math.PI / 2 },
   val: { length: 1.0, rotateY: -Math.PI / 2 },
@@ -138,8 +139,230 @@ const HOSHO_SUPER_GRAY = 0x8a9591
 const HOSHO_DECK_WOOD = 0x866b49
 const HOSHO_BOTTOM_RED = 0x7a322b
 
+const sharpenedTextures = new WeakSet<THREE.Texture>()
+
+/** 对舰体底色贴图做锐化/轻微对比与颗粒增强；upscale=2 时同步 2x 重采样，近景更清晰 */
+function sharpenShipTexture(tex: THREE.Texture, upscale = 1): THREE.Texture {
+  if (typeof document === 'undefined' || sharpenedTextures.has(tex)) return tex
+  const img = tex.image as (CanvasImageSource & { width?: number; height?: number }) | undefined
+  const iw = Number(img && img.width)
+  const ih = Number(img && img.height)
+  if (!img || !iw || !ih || iw < 32 || ih < 32) return tex
+  sharpenedTextures.add(tex)
+  const w = Math.min(2048, Math.round(iw * upscale))
+  const h = Math.min(2048, Math.round(ih * upscale))
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return tex
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, 0, 0, w, h)
+  try {
+    const frame = ctx.getImageData(0, 0, w, h)
+    const data = frame.data
+    const copy = new Uint8ClampedArray(data)
+    const amount = 0.7
+    const contrast = 1.12
+    let sumR = 0
+    let sumG = 0
+    let sumB = 0
+    let samples = 0
+    for (let y = 1; y < h - 1; y += 1) {
+      for (let x = 1; x < w - 1; x += 1) {
+        const i = (y * w + x) * 4
+        if ((x & 7) === 0 && (y & 7) === 0) {
+          sumR += copy[i]
+          sumG += copy[i + 1]
+          sumB += copy[i + 2]
+          samples += 1
+        }
+        const blotch = Math.sin((x * 0.13 + y * 0.09) * 0.8) * Math.cos((x * 0.06 - y * 0.11) * 1.2)
+        const fine = Math.sin((x * 0.47 + y * 0.31) * 1.9)
+        const grime = 1 + blotch * 0.055 + fine * 0.022
+        for (let c = 0; c < 3; c += 1) {
+          const idx = i + c
+          const center = copy[idx]
+          const sum = copy[idx - 4] + copy[idx + 4] + copy[idx - w * 4] + copy[idx + w * 4]
+          let v = center + (amount * (center * 4 - sum)) / 4
+          v = (v - 128) * contrast + 128
+          v = v * grime + (((x * 13 + y * 7 + c * 5) % 7) - 3) * 0.8
+          data[idx] = v
+        }
+      }
+    }
+    ctx.putImageData(frame, 0, 0)
+    // 低饱和度的舰体钢面：叠加细密钢板接缝与铆钉，提升近景清晰度
+    const avgR = samples ? sumR / samples : 128
+    const avgG = samples ? sumG / samples : 128
+    const avgB = samples ? sumB / samples : 128
+    const mx = Math.max(avgR, avgG, avgB)
+    const mn = Math.min(avgR, avgG, avgB)
+    const sat = mx > 0 ? (mx - mn) / mx : 0
+    if (sat < 0.34 && mx > 45) {
+      const step = Math.max(64, Math.round(w / 8))
+      const seamAlpha = upscale > 1 ? 0.32 : 0.22
+      ctx.strokeStyle = 'rgba(22, 26, 30, ' + seamAlpha + ')'
+      ctx.fillStyle = 'rgba(22, 26, 30, ' + seamAlpha + ')'
+      ctx.lineWidth = Math.max(1.2, w / 760)
+      for (let row = 0; row * step < h; row += 1) {
+        const y = row * step + (row % 2) * 3
+        ctx.beginPath()
+        ctx.moveTo(0, y + 0.5)
+        ctx.lineTo(w, y + 0.5)
+        ctx.stroke()
+        const offset = (row % 2) * step * 0.5
+        for (let x = offset; x < w; x += step) {
+          ctx.beginPath()
+          ctx.moveTo(x + 0.5, y)
+          ctx.lineTo(x + 0.5, Math.min(h, y + step))
+          ctx.stroke()
+          for (let ry = y + 5; ry < Math.min(h, y + step); ry += 9) {
+            ctx.beginPath()
+            ctx.arc(x + 3.5, ry, Math.max(0.8, w / 900), 0, Math.PI * 2)
+            ctx.fill()
+          }
+        }
+      }
+    }
+  } catch {
+    return tex
+  }
+  const next = new THREE.CanvasTexture(canvas)
+  next.colorSpace = tex.colorSpace
+  next.wrapS = tex.wrapS
+  next.wrapT = tex.wrapT
+  next.flipY = tex.flipY
+  next.offset.copy(tex.offset)
+  next.repeat.copy(tex.repeat)
+  next.center.copy(tex.center)
+  next.rotation = tex.rotation
+  next.anisotropy = 8
+  next.needsUpdate = true
+  return next
+}
+
+interface ShipDetailTextures {
+  normalMap: THREE.DataTexture
+  roughnessMap: THREE.DataTexture
+}
+
+let shipDetailCache: ShipDetailTextures | null | undefined
+
+/** 生成可平铺的舰体钢板接缝/铆钉细节法线与粗糙度变化图（运行时 Canvas/DataTexture 生成并缓存） */
+function getShipDetailTextures(): ShipDetailTextures | null {
+  if (typeof document === 'undefined') return null
+  if (shipDetailCache !== undefined) return shipDetailCache
+  const size = 256
+  const height = new Float32Array(size * size)
+  const rough = new Float32Array(size * size)
+  const seamH = 64
+  const seamV = 128
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const u = x / size
+      const v = y / size
+      let h = 0.5
+      h += Math.sin(u * Math.PI * 2 * 7 + Math.sin(v * Math.PI * 2 * 3) * 1.2) * 0.022
+      h += Math.sin(v * Math.PI * 2 * 11 + Math.cos(u * Math.PI * 2 * 4) * 1.1) * 0.018
+      h += Math.sin((u + v) * Math.PI * 2 * 9) * 0.012
+      const row = Math.floor(y / seamH)
+      const dy = (y + 0.5) % seamH
+      if (dy < 1.4 || dy > seamH - 1.4) h -= 0.14
+      const offset = (row % 2) * (seamV / 2)
+      const dx = (x + offset + 0.5) % seamV
+      if (dx < 1.3 || dx > seamV - 1.3) h -= 0.1
+      const rivetRow = Math.min(Math.abs(dy - 3.2), Math.abs(dy - (seamH - 3.2)))
+      const rivetCol = ((x + offset) % 16) - 8
+      if (rivetRow < 1.2 && Math.abs(rivetCol) < 1.4) h += 0.06
+      height[y * size + x] = h
+      rough[y * size + x] = 0.66 + (h - 0.5) * 0.45
+    }
+  }
+  const normalData = new Uint8Array(size * size * 4)
+  const roughData = new Uint8Array(size * size * 4)
+  const strength = 2.6
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const xl = (x - 1 + size) % size
+      const xr = (x + 1) % size
+      const yu = (y - 1 + size) % size
+      const yd = (y + 1) % size
+      const dx = (height[y * size + xr] - height[y * size + xl]) * strength
+      const dy = (height[yd * size + x] - height[yu * size + x]) * strength
+      const len = Math.sqrt(dx * dx + dy * dy + 1)
+      const i = (y * size + x) * 4
+      normalData[i] = Math.round(((-dx / len) * 0.5 + 0.5) * 255)
+      normalData[i + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255)
+      normalData[i + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255)
+      normalData[i + 3] = 255
+      const r = Math.max(0, Math.min(1, rough[y * size + x]))
+      const g = Math.round(r * 255)
+      roughData[i] = g
+      roughData[i + 1] = g
+      roughData[i + 2] = g
+      roughData[i + 3] = 255
+    }
+  }
+  const normalMap = new THREE.DataTexture(normalData, size, size, THREE.RGBAFormat)
+  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping
+  normalMap.repeat.set(3, 3)
+  normalMap.colorSpace = THREE.NoColorSpace
+  normalMap.anisotropy = 8
+  normalMap.needsUpdate = true
+  const roughnessMap = new THREE.DataTexture(roughData, size, size, THREE.RGBAFormat)
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping
+  roughnessMap.repeat.set(3, 3)
+  roughnessMap.colorSpace = THREE.NoColorSpace
+  roughnessMap.anisotropy = 8
+  roughnessMap.needsUpdate = true
+  shipDetailCache = { normalMap, roughnessMap }
+  return shipDetailCache
+}
+
+/** 统一提升舰体材质：各向异性过滤 + 钢板细节法线/粗糙度 + 合理的漆面金属度/粗糙度 */
+function applyShipDetail(
+  std: THREE.MeshStandardMaterial,
+  opts: { roughness: number; metalness: number; env: number; normalScale?: number; keepRoughnessMap?: boolean; textureUpscale?: number }
+): void {
+  if (std.map) {
+    if (opts.textureUpscale && opts.textureUpscale > 0) {
+      std.map = sharpenShipTexture(std.map, opts.textureUpscale)
+    }
+    std.map.anisotropy = 8
+    std.map.minFilter = THREE.LinearMipmapLinearFilter
+    std.map.magFilter = THREE.LinearFilter
+    std.map.needsUpdate = true
+  }
+  std.envMapIntensity = opts.env
+  if (std.alphaTest) std.alphaTest = 0.35
+  const detail = getShipDetailTextures()
+  if (detail) {
+    if (!std.normalMap) {
+      std.normalMap = detail.normalMap
+      std.normalScale.set(opts.normalScale ?? 0.32, opts.normalScale ?? 0.32)
+    }
+    if (!std.roughnessMap && !opts.keepRoughnessMap) {
+      std.roughnessMap = detail.roughnessMap
+      std.roughness = 1.0
+    } else {
+      std.roughness = opts.roughness
+    }
+    std.metalness = opts.metalness
+  } else {
+    std.roughness = opts.roughness
+    std.metalness = opts.metalness
+  }
+  std.needsUpdate = true
+}
+
+// 仅对近景主角舰做贴图锐化/颗粒增强，避免拖慢场景首次加载
+const SHARPEN_KEYS = new Set<ShipModelKey>(['yamato', 'enterprise', 'yorktown'])
+
 /** 3D Warehouse / SketchUp 来源的模型普遍偏白或偏粉，按材质名与明度重新着色 */
-function recolorCarrier(root: THREE.Object3D, kind: CarrierKind): void {
+function recolorCarrier(root: THREE.Object3D, kind: CarrierKind, key?: ShipModelKey): void {
+  const upscale = key === 'yamato' ? 2 : key && SHARPEN_KEYS.has(key) ? 1 : 0
   const seen = new Set<THREE.Material>()
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh
@@ -169,7 +392,7 @@ function recolorCarrier(root: THREE.Object3D, kind: CarrierKind): void {
           std.roughness = 0.85
           std.metalness = 0.05
         }
-        std.envMapIntensity = 0.6
+        applyShipDetail(std, { roughness: 0.7, metalness: 0.14, env: 0.85, textureUpscale: upscale })
         mat.needsUpdate = true
         continue
       }
@@ -189,11 +412,17 @@ function recolorCarrier(root: THREE.Object3D, kind: CarrierKind): void {
           std.roughness = 0.9
           std.metalness = 0.02
         } else if (std.map) {
-          std.color.copy(srgb(0xdfc7a2))
+          // 约克城 3DW 贴图本身偏粉，保留暖木色调；企业号为完整贴图不改色
+          if (key === 'yorktown') std.color.copy(srgb(0xdfc7a2))
+          else std.color.setHex(0xffffff)
           std.roughness = 0.88
           std.metalness = 0.03
         }
-        std.envMapIntensity = 0.65
+        if (name === '<DarkKhaki>' || name === '<Crimson>') {
+          applyShipDetail(std, { roughness: 0.88, metalness: 0.02, env: 0.55, keepRoughnessMap: true, textureUpscale: upscale })
+        } else {
+          applyShipDetail(std, { roughness: 0.72, metalness: 0.14, env: 0.9, textureUpscale: upscale })
+        }
         mat.needsUpdate = true
         continue
       }
@@ -208,11 +437,9 @@ function recolorCarrier(root: THREE.Object3D, kind: CarrierKind): void {
         continue
       }
 
-      // War Thunder 来源的舰艇：原模型材质已完整，只统一粗糙度上限与环境反射
-      if (std.map) std.color.setHex(0xf2efe8)
-      if (std.alphaTest) std.alphaTest = 0.35
-      std.envMapIntensity = 0.65
-      if (std.map) std.roughness = Math.max(0.5, std.roughness)
+      // War Thunder 来源的舰艇：保留原贴图，叠加钢板细节法线/粗糙度与漆面高光
+      if (std.map) std.color.setHex(0xffffff)
+      applyShipDetail(std, { roughness: 0.68, metalness: 0.16, env: 0.9, normalScale: 0.45, textureUpscale: upscale })
     }
   })
 }
@@ -573,11 +800,93 @@ function range(values: number[]): number {
   return max - min
 }
 
+const SURFACE_DETAIL_KEYS = new Set<ShipModelKey>([
+  'yamato', 'nagato', 'haruna', 'tone', 'isuzu', 'kagero',
+  'portland', 'pensacola', 'neworleans', 'atlanta', 'porter'
+])
+
+/**
+ * 清理 WT 舰艇减面后残留在桅顶/上层建筑上方的细碎悬空线状网格：
+ * 只删除「顶点数很少、且整体位于舰体高度 80% 以上」的孤立连通分量，
+ * 不影响与主体相连的桅杆/上层建筑，也不影响航母。
+ */
+function stripFloatingBits(root: THREE.Group): void {
+  root.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(root)
+  const H = box.max.y - box.min.y
+  if (H <= 0.5) return
+  const threshold = box.min.y + H * 0.8
+  const v = new THREE.Vector3()
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh
+    if (!mesh.isMesh) return
+    const geom = mesh.geometry
+    const pos = geom.getAttribute('position')
+    const index = geom.getIndex()
+    if (!pos || !index) return
+    const count = pos.count
+    const parent = new Int32Array(count)
+    for (let i = 0; i < count; i += 1) parent[i] = i
+    const find = (x: number): number => {
+      let r = x
+      while (parent[r] !== r) r = parent[r]
+      while (parent[x] !== r) {
+        const next = parent[x]
+        parent[x] = r
+        x = next
+      }
+      return r
+    }
+    const union = (a: number, b: number) => {
+      const ra = find(a)
+      const rb = find(b)
+      if (ra !== rb) parent[ra] = rb
+    }
+    const triCount = Math.floor(index.count / 3)
+    for (let t = 0; t < triCount; t += 1) {
+      const a = index.getX(t * 3)
+      const b = index.getX(t * 3 + 1)
+      const c = index.getX(t * 3 + 2)
+      union(a, b)
+      union(b, c)
+    }
+    const compMin = new Map<number, number>()
+    const compCount = new Map<number, number>()
+    for (let i = 0; i < count; i += 1) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)
+      const r = find(i)
+      compMin.set(r, Math.min(compMin.get(r) ?? Infinity, v.y))
+      compCount.set(r, (compCount.get(r) ?? 0) + 1)
+    }
+    const removeRoots = new Set<number>()
+    compCount.forEach((n, r) => {
+      if (n <= 80 && (compMin.get(r) ?? 0) > threshold) removeRoots.add(r)
+    })
+    if (!removeRoots.size) return
+    const keep: number[] = []
+    for (let t = 0; t < triCount; t += 1) {
+      const a = index.getX(t * 3)
+      const b = index.getX(t * 3 + 1)
+      const c = index.getX(t * 3 + 2)
+      if (removeRoots.has(find(a))) continue
+      keep.push(a, b, c)
+    }
+    if (!keep.length) {
+      mesh.visible = false
+      return
+    }
+    if (keep.length === index.count) return
+    geom.setIndex(keep)
+    geom.computeBoundingBox()
+    geom.computeBoundingSphere()
+  })
+}
+
 /** 航母归一：舰艏 +Z、舰长固定、吃水线贴近 y=0（约 22% 吃水） */
 function prepareCarrier(root: THREE.Object3D, key: keyof typeof CARRIERS): THREE.Group {
   const config = CARRIERS[key]
   if (config.kind === 'hosho') paintHosho(root)
-  recolorCarrier(root, config.kind)
+  recolorCarrier(root, config.kind, key)
 
   const wrap = new THREE.Group()
   wrap.add(root)
@@ -614,6 +923,7 @@ function prepareCarrier(root: THREE.Object3D, key: keyof typeof CARRIERS): THREE
   frame.scale.setScalar(s)
   frame.position.set(-center.x * s, -box.min.y * s - 0.22 * size.y * s, -center.z * s)
   out.updateMatrixWorld(true)
+  if (SURFACE_DETAIL_KEYS.has(key)) stripFloatingBits(out)
   return out
 }
 
@@ -667,19 +977,62 @@ function recolorAircraft(root: THREE.Object3D, key: keyof typeof CRAFT): void {
   })
 }
 
+/** 给野猫补一副静止的三叶螺旋桨（黑色桨叶 + 黄色桨尖），替代原模型的旋转模糊圆环 */
+function addWildcatStaticPropeller(out: THREE.Group): void {
+  out.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(out)
+  const length = Math.max(0.001, box.max.z - box.min.z)
+  const pts = sampleWorldPoints(out, 5000)
+  const nose = pts.filter((p) => p.z > box.max.z - length * 0.12)
+  const cy = nose.length ? nose.reduce((sum, p) => sum + p.y, 0) / nose.length : 0
+  const group = new THREE.Group()
+  const hubMat = new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.5, metalness: 0.35 })
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.45, metalness: 0.3 })
+  const tipMat = new THREE.MeshStandardMaterial({ color: 0xe0b422, roughness: 0.5, metalness: 0.2 })
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.05, 10), hubMat)
+  hub.rotation.x = Math.PI / 2
+  group.add(hub)
+  const radius = 0.17
+  for (let i = 0; i < 3; i += 1) {
+    const arm = new THREE.Group()
+    arm.rotation.z = (i * Math.PI * 2) / 3
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.036, radius * 0.92, 0.012), bladeMat)
+    blade.position.y = radius * 0.46
+    arm.add(blade)
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.03, 0.013), tipMat)
+    tip.position.y = radius - 0.016
+    arm.add(tip)
+    group.add(arm)
+  }
+  group.position.set(0, cy, box.max.z + 0.012)
+  out.add(group)
+}
+
 /** 舰载机归一：机头 +Z、机长固定、包围盒居中 */
 function prepareAircraft(root: THREE.Object3D, key: keyof typeof CRAFT): THREE.Group {
   const config = CRAFT[key]
   recolorAircraft(root, key)
 
-  // 野猫模型的螺旋桨网格带有异常放大的顶点（量纲错误），移除后机身包围盒才正确
+  // 野猫模型的螺旋桨网格带有异常放大的顶点（量纲错误），且带有一个旋转模糊圆环控制网格；
+  // 两者一并移除，稍后在归一化后补一副静止的三叶螺旋桨
   if (key === 'wildcat') {
     const junk: THREE.Object3D[] = []
     root.traverse((obj) => {
+      const line = obj as THREE.Line
+      if (line.isLine) {
+        // 原模型的螺旋桨控制圆环是 LINE_STRIP（Line 对象），不是 Mesh
+        const lineLabel = (obj.name || '') + ' ' + (obj.parent?.name || '')
+        if (/Helice_CTRL/i.test(lineLabel) || /DEFAULT/i.test((line.material as THREE.Material | undefined)?.name || '')) junk.push(obj)
+        return
+      }
       const mesh = obj as THREE.Mesh
       if (!mesh.isMesh) return
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-      if (mats.some((mat) => mat && mat.name === 'Helice_MAT')) junk.push(mesh)
+      const label = (mesh.name || '') + ' ' + (mesh.parent?.name || '')
+      const isPropMesh = mats.some((mat) => mat && /Helice/i.test(mat.name || ''))
+      const isControlRing = /Helice_CTRL/i.test(label)
+      const isDefaultMat = mats.some((mat) => mat && /DEFAULT/i.test(mat.name || ''))
+      if (isPropMesh || isControlRing || isDefaultMat) junk.push(mesh)
     })
     for (const obj of junk) obj.removeFromParent()
   }
@@ -720,13 +1073,15 @@ function prepareAircraft(root: THREE.Object3D, key: keyof typeof CRAFT): THREE.G
   frame.scale.setScalar(s)
   frame.position.set(-center.x * s, -center.y * s, -center.z * s)
   out.updateMatrixWorld(true)
+  if (key === 'wildcat') addWildcatStaticPropeller(out)
   return out
 }
 
 async function buildPrepared(key: MidwayModelKey, hd = false): Promise<THREE.Group> {
   // 凤翔号使用程序化精细模型重建（全通木甲板、右舷舰桥/三脚桅、折叠烟囱、升降机与拦阻索）
   if (key === 'hosho') return createHoshoModel()
-  const raw = await loadRaw(key, hd)
+  // 赤城是序幕第二段近景主角，场景内也直接加载高清版（约 20 万面 / 1024 贴图）
+  const raw = await loadRaw(key, hd || key === 'akagi')
   if (key in CARRIERS) return prepareCarrier(raw, key as keyof typeof CARRIERS)
   return prepareAircraft(raw, key as keyof typeof CRAFT)
 }

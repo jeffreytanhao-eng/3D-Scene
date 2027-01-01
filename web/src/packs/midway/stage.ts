@@ -123,6 +123,7 @@ export class MidwayStage {
   private fog: THREE.Fog
   private hemi: THREE.HemisphereLight
   private sun: THREE.DirectionalLight
+  private fill: THREE.DirectionalLight
   private clouds: THREE.Sprite[] = []
   private cloudTex: THREE.CanvasTexture
   private cloudMaterial: THREE.SpriteMaterial
@@ -189,6 +190,10 @@ export class MidwayStage {
     this.sun = new THREE.DirectionalLight(0xfff5e4, 2.0)
     this.sun.position.copy(this.sunDir).multiplyScalar(120)
     scene.add(this.sun)
+    // 反向冷色补光：勾勒舰体背光面与上层建筑轮廓，避免近景显得扁平
+    this.fill = new THREE.DirectionalLight(0x9db9e6, 0.55)
+    this.fill.position.set(-this.sunDir.x * 90, 55, -this.sunDir.z * 90)
+    scene.add(this.fill)
 
     this.cloudTex = makeCloudTexture()
     this.cloudMaterial = new THREE.SpriteMaterial({
@@ -244,6 +249,8 @@ export class MidwayStage {
     this.sun.color.set(p.dirColor)
     this.sun.intensity = p.dirIntensity
     this.sun.position.copy(this.sunDir).multiplyScalar(120)
+    this.fill.intensity = id === 'prologue' ? 0.65 : 0.45
+    this.fill.position.set(-this.sunDir.x * 90, 55, -this.sunDir.z * 90)
     this.cloudMaterial.color.set(p.cloudColor)
     this.cloudMaterial.opacity = p.cloudOpacity
     // 日光越接近地平线，波光扰动越小；白天开阔海面放大波纹倒影

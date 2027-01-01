@@ -38,8 +38,10 @@ export interface CardSpec {
 export interface DualCardStage {
   /** 幕内进度阈值（0–1），达到后该分镜的双方卡片替换基础卡片 */
   at: number
-  left: CardAct
-  right: CardAct
+  /** 该分镜隐藏双卡（纯画面段落）；后续分镜未再声明 hidden 时恢复显示 */
+  hidden?: boolean
+  left?: CardAct
+  right?: CardAct
 }
 
 export interface DualCardSpec {

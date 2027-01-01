@@ -2,9 +2,9 @@ import type { SceneStep } from '@/director/schema'
 
 export type MidwayActId = 'prologue' | 'prelude' | 'firstWave' | 'torpedo' | 'dive' | 'endgame'
 
-/** 序幕 + 五幕时长（毫秒），合计 7 分 10.5 秒；序幕每条字幕 12 秒（19 条 = 228 秒）；场景动画与字幕共用同一份配置 */
+/** 序幕 + 五幕时长（毫秒），合计 6 分 40.5 秒；序幕五段 54/46/32/36/30 秒（21 条字幕，按情节不等长）；场景动画与字幕共用同一份配置 */
 export const MIDWAY_ACT_MS: Record<MidwayActId, number> = {
-  prologue: 228000,
+  prologue: 198000,
   prelude: 40000,
   firstWave: 40000,
   torpedo: 35000,
@@ -17,31 +17,38 @@ export const MIDWAY_STEPS: SceneStep[] = [
     id: 'prologue',
     durationMs: MIDWAY_ACT_MS.prologue,
     narration: {
-      zh: '1942年5月，日本联合舰队司令长官山本五十六制定「MI 作战」：攻占中途岛，把美国太平洋舰队主力引出来歼灭；同时以「AL 作战」进攻阿留申群岛牵制美军。美军太平洋舰队情报组海波站（Station HYPO）破译 JN-25 密码，并用「AF 缺水」的假电报确认 AF 就是中途岛。山本亲率主力部队（第一战队大和、长门、陆奥，轻母凤翔，第三驱逐舰战队川内与警戒驱逐舰）在后跟进；南云忠一的机动部队则集中了全部四艘舰队航母——赤城、加贺、苍龙、飞龙——以及榛名、雾岛两艘战列舰，利根、筑摩两艘重巡，长良号轻巡与 11 艘驱逐舰；近藤的攻略部队与细萱的北方部队则在别的方向，不与机动部队同行。美军在中途岛驻有陆战队 VMF-221（F4F-3 野猫、F2A-3 水牛）、VMSB-241（SBD-2 无畏、SB2U-3 守护者）与海军 TBF-1 复仇者、PBY 卡特琳娜，陆军航空兵的 B-17E 空中堡垒与 B-26 掠夺者，以及海军陆战队与海军的岸基机群都集结在东岛机场。海上，企业号、大黄蜂号组成斯普鲁恩斯的第16特混舰队，约克城号带伤加入弗莱彻的第17特混舰队，两支舰队各自保持护航队形、相距数百海里协同机动，而非挤作一团。',
-      en: 'In May 1942 Admiral Isoroku Yamamoto devised Operation MI: seize Midway and draw out the U.S. carriers for destruction, while Operation AL struck the Aleutians as a diversion. At Station HYPO the JN-25 cipher was broken, and a fake “fresh-water plant failed” message from Midway drew the reply “AF is short of water,” confirming AF as Midway. Yamamoto himself led the Main Body — BatDiv 1’s Yamato, Nagato and Mutsu, the light carrier Hosho, and DesRon 3’s Sendai with her screening destroyers — following astern, while Nagumo’s Kido Butai concentrated all four fleet carriers, Akagi, Kaga, Soryu and Hiryu, with the battleships Haruna and Kirishima, the cruisers Tone and Chikuma, the light cruiser Nagara and 11 destroyers. Kondo’s invasion force and Hosogaya’s Northern Force operated on separate axes. Midway itself fielded VMF-221 (F4F-3 Wildcats, F2A-3 Buffaloes), VMSB-241 (SBD-2 Dauntlesses, SB2U-3 Vindicators), a USN TBF-1 Avenger detachment and PBYs, plus USAAF B-17E Flying Fortresses and B-26 Marauders from Eastern Island, all massed at the island’s airfield. At sea, Enterprise and Hornet formed Spruance’s Task Force 16 while the patched-up Yorktown joined Fletcher’s Task Force 17 — two separate task forces steaming hundreds of nautical miles apart, not one crowded mass.'
+      zh: '1942年5月，日本联合舰队司令长官山本五十六制定「MI 作战」：攻占中途岛，把美国太平洋舰队主力引出来歼灭；同时以「AL 作战」进攻阿留申群岛牵制美军。山本亲率主力部队（第一战队大和、长门、陆奥，轻母凤翔，第三驱逐舰战队川内与警戒驱逐舰）在后跟进；南云忠一的机动部队则集中了全部四艘舰队航母——赤城、加贺、苍龙、飞龙——以及榛名、雾岛两艘战列舰，利根、筑摩两艘重巡，长良号轻巡与 11 艘驱逐舰。美军太平洋舰队情报组海波站（Station HYPO）破译 JN-25 密码，并用「AF 缺水」的假电报确认 AF 就是中途岛。中途岛东岛机场集结了陆战队 VMF-221（F4F-3 野猫、F2A-3 水牛）、VMSB-241（SBD-2 无畏、SB2U-3 守护者）、海军 TBF-1 复仇者与 PBY 卡特琳娜，以及陆航 B-17E 空中堡垒与 B-26 掠夺者。海上，企业号、大黄蜂号组成斯普鲁恩斯的第16特混舰队，约克城号带伤加入弗莱彻的第17特混舰队，两支舰队各自保持护航队形、相距数百海里协同机动。',
+      en: 'In May 1942 Admiral Isoroku Yamamoto devised Operation MI: seize Midway and draw out the U.S. carriers for destruction, while Operation AL struck the Aleutians as a diversion. Yamamoto himself led the Main Body — BatDiv 1’s Yamato, Nagato and Mutsu, the light carrier Hosho, and DesRon 3’s Sendai with her screening destroyers — following astern, while Nagumo’s Kido Butai concentrated all four fleet carriers, Akagi, Kaga, Soryu and Hiryu, with the battleships Haruna and Kirishima, the cruisers Tone and Chikuma, the light cruiser Nagara and 11 destroyers. At Station HYPO the JN-25 cipher was broken, and a fake “fresh-water plant failed” message from Midway drew the reply “AF is short of water,” confirming AF as Midway. Midway’s Eastern Island airfield massed VMF-221 (F4F-3 Wildcats, F2A-3 Buffaloes), VMSB-241 (SBD-2 Dauntlesses, SB2U-3 Vindicators), a USN TBF-1 Avenger detachment and PBYs, plus USAAF B-17E Flying Fortresses and B-26 Marauders. At sea, Enterprise and Hornet formed Spruance’s Task Force 16 while the patched-up Yorktown joined Fletcher’s Task Force 17 — two separate task forces steaming hundreds of nautical miles apart, not one crowded mass.'
     },
     caption: { zh: '1942年5月 · 山雨欲来', en: 'May 1942 · Before the Storm' },
+    chapters: [0, 54000, 100000, 132000, 168000],
     segments: [
-      { atMs: 0, caption: { zh: '1942年5月 · 日本制定作战计划', en: 'May 1942 · Japan plans its operation' } },
-      { atMs: 12000, caption: { zh: '山本五十六：攻占中途岛，诱歼美国舰队', en: 'Yamamoto: take Midway, lure out and destroy the U.S. fleet' } },
-      { atMs: 24000, caption: { zh: '山本主力舰队 · 大和、长门、陆奥、凤翔等', en: 'Yamamoto’s Main Body · Yamato, Nagato, Mutsu, Hosho and more' } },
-      { atMs: 36000, caption: { zh: '旗舰大和 · 联合舰队司令部', en: 'Flagship Yamato · Combined Fleet Headquarters' } },
-      { atMs: 48000, caption: { zh: '南云机动部队 · 包括四艘舰队航母', en: 'Nagumo’s Kido Butai · all four fleet carriers' } },
-      { atMs: 60000, caption: { zh: '赤城、加贺、苍龙、飞龙与驱逐舰队', en: 'Akagi, Kaga, Soryu, Hiryu and the destroyer screen' } },
-      { atMs: 72000, caption: { zh: '美军三艘航母 vs 南云四艘航母', en: 'Three U.S. carriers vs Nagumo’s four' } },
-      { atMs: 84000, caption: { zh: '美军破译日军电报密码，确认日军目标是中途岛', en: 'U.S. codebreakers confirm Japan’s target is Midway' } },
-      { atMs: 96000, caption: { zh: '中途岛 · 东岛机场与岸基航空兵', en: 'Midway · Eastern Island airfield and shore-based air power' } },
-      { atMs: 108000, caption: { zh: 'F4F-3 野猫、F2A-3 水牛在机场待命', en: 'F4F-3 Wildcats and F2A-3 Buffaloes await orders at the airfield' } },
-      { atMs: 120000, caption: { zh: 'SBD-2、SB2U-3；TBF-1、PBY', en: 'SBD-2, SB2U-3; TBF-1, PBY' } },
-      { atMs: 132000, caption: { zh: '陆航 B-17E 空中堡垒与 B-26 掠夺者停驻东岛', en: 'USAAF B-17E Flying Fortresses and B-26 Marauders parked on Eastern Island' } },
-      { atMs: 144000, caption: { zh: '美军第16特混舰队 · 企业号、大黄蜂号', en: 'U.S. Task Force 16 · Enterprise and Hornet' } },
-      { atMs: 156000, caption: { zh: '第16特混舰队护航群', en: 'Task Force 16 screen' } },
-      { atMs: 168000, caption: { zh: '两支特混舰队各自成队 · 相距数百海里', en: 'Two separate task forces · hundreds of nautical miles apart' } },
-      { atMs: 180000, caption: { zh: '美军第17特混舰队 · 约克城号', en: 'U.S. Task Force 17 · Yorktown' } },
-      { atMs: 192000, caption: { zh: '双方指挥官 · 弗莱彻、斯普鲁恩斯 vs 南云、山口', en: 'Commanders · Fletcher & Spruance vs Nagumo & Yamaguchi' } },
-      { atMs: 204000, caption: { zh: '弗莱彻统一指挥两支特混舰队 · 斯普鲁恩斯率第16特混舰队', en: 'Fletcher commanded both task forces; Spruance led TF 16' } },
-
-      { atMs: 216000, caption: { zh: '四艘航母 vs 三艘航母 · 大战一触即发', en: 'Four carriers vs three · the clash is about to begin' } }
+      // 段一 0–54s：山本主力出动 → 大和舰首掠过特写（主炮/副炮/舰桥）
+      { atMs: 0, caption: { zh: '1942年5月 · 日本联合舰队制定「MI 作战」', en: 'May 1942 · Japan’s Combined Fleet plans Operation MI' } },
+      { atMs: 12000, caption: { zh: '山本五十六：攻占中途岛，诱歼美国太平洋舰队', en: 'Yamamoto: seize Midway, lure out and destroy the U.S. Pacific Fleet' } },
+      { atMs: 24000, caption: { zh: '山本主力舰队出动 · 大和、长门、陆奥、凤翔', en: 'Yamamoto’s Main Body sails · Yamato, Nagato, Mutsu, Hosho' } },
+      { atMs: 34000, caption: { zh: '旗舰大和 · 460mm 主炮、副炮与舰桥', en: 'Flagship Yamato · 460 mm main guns, secondary batteries and bridge' } },
+      { atMs: 44000, caption: { zh: '联合舰队司令部坐镇大和', en: 'Combined Fleet headquarters aboard Yamato' } },
+      // 段二 54–100s：南云机动部队 → 赤城特写 → 拉高展示四航母与护航圈（密电与四对三对比仅以字幕交代，不与美军同框）
+      { atMs: 54000, caption: { zh: '南云机动部队出动 · 赤城、加贺、苍龙、飞龙', en: 'Nagumo’s Kido Butai sails · Akagi, Kaga, Soryu, Hiryu' } },
+      { atMs: 66000, caption: { zh: '赤城号 · 南云忠一的旗舰', en: 'Akagi · flagship of Chūichi Nagumo' } },
+      { atMs: 78000, caption: { zh: '美军海波站破译 JN-25 · 「AF 缺水」确认目标', en: 'Station HYPO breaks JN-25 · “AF is short of water” confirms the target' } },
+      { atMs: 88000, caption: { zh: '南云四艘航母 · 美军三艘航母在数百海里外', en: 'Nagumo’s four carriers · three U.S. carriers hundreds of miles away' } },
+      // 段三 100–132s：中途岛东岛机场（无卡片）
+      { atMs: 100000, caption: { zh: '中途岛 · 东岛机场与岸基航空兵', en: 'Midway · Eastern Island airfield and shore-based air power' } },
+      { atMs: 108000, caption: { zh: 'F4F-3 野猫、F2A-3 水牛在机场待命', en: 'F4F-3 Wildcats and F2A-3 Buffaloes wait at the airfield' } },
+      { atMs: 116000, caption: { zh: 'SBD 无畏、TBF 复仇者与 PBY 卡特琳娜', en: 'SBD Dauntlesses, TBF Avengers and PBY Catalinas' } },
+      { atMs: 124000, caption: { zh: '陆航 B-17E 空中堡垒与 B-26 掠夺者停驻东岛', en: 'USAAF B-17E Flying Fortresses and B-26 Marauders parked on Eastern Island' } },
+      // 段四 132–168s：美军两支特混舰队设伏（无卡片）
+      { atMs: 132000, caption: { zh: '5月28日 · 第16特混舰队自珍珠港起航', en: 'May 28 · Task Force 16 sails from Pearl Harbor' } },
+      { atMs: 141000, caption: { zh: '企业号、大黄蜂号与护航群', en: 'Enterprise, Hornet and their screen' } },
+      { atMs: 150000, caption: { zh: '6月2日 · 三艘美军航母会合设伏 · 相距数百海里', en: 'June 2 · three U.S. carriers rendezvous to set the trap · hundreds of miles apart' } },
+      { atMs: 159000, caption: { zh: '第17特混舰队 · 约克城号', en: 'Task Force 17 · Yorktown' } },
+      // 段五 168–198s：双方指挥官与收束（先美军舰队，184s 硬切到南云四航母；双方相隔数百海里，不同框）
+      { atMs: 168000, caption: { zh: '双方指挥官 · 弗莱彻、斯普鲁恩斯 vs 南云、山口', en: 'Commanders · Fletcher & Spruance vs Nagumo & Yamaguchi' } },
+      { atMs: 176000, caption: { zh: '弗莱彻统一指挥两支特混舰队 · 斯普鲁恩斯率第16特混舰队', en: 'Fletcher commanded both task forces; Spruance led TF 16' } },
+      { atMs: 184000, caption: { zh: '南云四艘航母 · 美军三艘航母在数百海里外', en: 'Nagumo’s four carriers · three U.S. carriers hundreds of miles away' } },
+      { atMs: 191000, caption: { zh: '四艘航母 vs 三艘航母 · 大战一触即发', en: 'Four carriers vs three · the clash is about to begin' } }
     ],
     actions: []
   },

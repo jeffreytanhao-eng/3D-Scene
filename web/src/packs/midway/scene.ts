@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { SceneRuntime } from '@/engine/types'
+import type { PauseLookLimits } from '@/engine/pauseLook'
 import { MIDWAY_ACT_MS, type MidwayActId } from './timeline'
 import { createMidwayInstance } from './models'
 import { MidwayFx } from './fx'
@@ -19,6 +20,8 @@ const PLANE_POOL: Record<PlaneKey, number> = {
 
 /** 序幕舰艇统一航向（约 85°）：让从 +Z 方向取景的镜头能看到舰体侧面而非舰艏正投影 */
 const PROLOGUE_SHIP_YAW = 1.48
+/** 序幕舰队缓慢航行速度（单位/秒；镜头同步平移，使舰队相对海面缓慢前进） */
+const PROLOGUE_DRIFT_SPEED = 0.55
 
 /** 序幕补充的双方舰艇（卡片取景模型之外的纯场景实例）：同名模型可多次实例化 */
 const FLEET_EXTRAS: { id: string; key: FleetKey }[] = [
@@ -87,6 +90,7 @@ type PrologueMode = 'ijnMain' | 'ijnKido' | 'midway' | 'usFleet'
 interface FleetShipState {
   id: string
   root: THREE.Group
+  body: THREE.Group
   len: number
 }
 
@@ -181,19 +185,21 @@ export class MidwayScene implements SceneRuntime {
     this.wakeMat = new THREE.MeshBasicMaterial({
       map: this.fx.getWakeTexture(),
       transparent: true,
-      opacity: 0.58,
-      color: 0xdcebfa,
+      opacity: 0.42,
+      color: 0xd6e6f4,
       depthWrite: false
     })
     SHIP_KEYS.forEach((key, index) => {
       const root = new THREE.Group()
       const home = SHIP_HOME[key]
       root.position.set(home[0], home[1], home[2])
+      root.userData.baseX = home[0]
+      root.userData.baseZ = home[2]
       const body = shipInstances[index]
       root.add(body)
       const len = SHIP_LENGTH[key]
-      const wakeLen = len * 1.45
-      const wakeGeo = new THREE.PlaneGeometry(len * 0.85, wakeLen, 1, 1)
+      const wakeLen = len * 1.25
+      const wakeGeo = new THREE.PlaneGeometry(len * 0.82, wakeLen, 1, 1)
       const wake = new THREE.Mesh(wakeGeo, this.wakeMat!)
       wake.rotation.x = -Math.PI / 2
       wake.position.set(0, 0.04, -len / 2 - wakeLen / 2 + 1.2)
@@ -220,8 +226,10 @@ export class MidwayScene implements SceneRuntime {
       const body = fleetInstances[index]
       root.add(body)
       const len = FLEET_LENGTH[def.key]
-      const wakeLen = len * 1.4
-      const wakeGeo = new THREE.PlaneGeometry(len * 0.75, wakeLen, 1, 1)
+      root.userData.baseX = 0
+      root.userData.baseZ = 0
+      const wakeLen = len * 1.25
+      const wakeGeo = new THREE.PlaneGeometry(len * 0.78, wakeLen, 1, 1)
       const wake = new THREE.Mesh(wakeGeo, this.wakeMat!)
       wake.rotation.x = -Math.PI / 2
       wake.position.set(0, 0.04, -len / 2 - wakeLen / 2 + 1.0)
@@ -231,7 +239,7 @@ export class MidwayScene implements SceneRuntime {
       root.visible = false
       this.fleetWakes.push(wake)
       this.scene.add(root)
-      this.fleet.set(def.id, { id: def.id, root, len })
+      this.fleet.set(def.id, { id: def.id, root, body, len })
     })
 
     // 机群池
@@ -361,45 +369,78 @@ export class MidwayScene implements SceneRuntime {
     })
     grassTex.repeat.set(0.08, 0.08)
     const runwayTex = canvasTex(256, 1024, (ctx) => {
-      const grad = ctx.createLinearGradient(0, 0, 256, 0)
-      grad.addColorStop(0, '#4d4a44')
-      grad.addColorStop(0.5, '#5a574f')
-      grad.addColorStop(1, '#494641')
-      ctx.fillStyle = grad
+      // 夯实的珊瑚土/泥土跑道：暖褐色基底 + 大块色斑 + 车辙与碎石，无混凝土白线
+      ctx.fillStyle = '#8b7654'
       ctx.fillRect(0, 0, 256, 1024)
-      speckle(ctx, 256, 1024, 2400, ['#3f3c37', '#66625a', '#55514a'], 0.24, 2.0)
-      for (let i = 0; i < 28; i += 1) {
-        ctx.globalAlpha = 0.05 + Math.random() * 0.05
-        ctx.fillStyle = '#252320'
-        ctx.fillRect(108 + Math.random() * 38, 120 + Math.random() * 720, 5 + Math.random() * 14, 40 + Math.random() * 120)
+      for (let i = 0; i < 70; i += 1) {
+        ctx.globalAlpha = 0.12 + Math.random() * 0.16
+        ctx.fillStyle = ['#7a6646', '#9b8761', '#6f5c3f', '#a38f69', '#846f4c'][Math.floor(Math.random() * 5)]
+        const w = 30 + Math.random() * 120
+        const h = 40 + Math.random() * 180
+        ctx.beginPath()
+        ctx.ellipse(Math.random() * 256, Math.random() * 1024, w * 0.5, h * 0.5, Math.random() * 0.4 - 0.2, 0, Math.PI * 2)
+        ctx.fill()
       }
       ctx.globalAlpha = 1
-      ctx.fillStyle = '#d8d2c0'
-      ctx.fillRect(10, 0, 6, 1024)
-      ctx.fillRect(240, 0, 6, 1024)
-      for (let y = 14; y < 1024; y += 84) ctx.fillRect(124, y, 8, 44)
-      for (const y0 of [4, 994]) {
-        for (let i = 0; i < 6; i += 1) ctx.fillRect(32 + i * 34, y0, 18, 26)
+      speckle(ctx, 256, 1024, 2600, ['#6b583c', '#a08c66', '#7c6848', '#b09a72', '#5e4d35'], 0.34, 2.2)
+      // 纵向车辙与压实的深色带
+      for (let i = 0; i < 10; i += 1) {
+        const x = 24 + Math.random() * 208
+        ctx.strokeStyle = 'rgba(74,59,39,' + (0.12 + Math.random() * 0.16).toFixed(3) + ')'
+        ctx.lineWidth = 3 + Math.random() * 7
+        ctx.beginPath()
+        let y = -20
+        ctx.moveTo(x, y)
+        while (y < 1044) {
+          y += 40 + Math.random() * 60
+          ctx.lineTo(x + (Math.random() - 0.5) * 18, y)
+        }
+        ctx.stroke()
       }
+      // 跑道边缘被履带压碎的浅色土与碎石
+      for (const side of [0, 1]) {
+        for (let y = 0; y < 1024; y += 18) {
+          ctx.fillStyle = 'rgba(168,148,112,' + (0.25 + Math.random() * 0.25).toFixed(3) + ')'
+          const x = side === 0 ? 2 + Math.random() * 10 : 244 + Math.random() * 10
+          ctx.beginPath()
+          ctx.ellipse(x, y, 5 + Math.random() * 8, 8 + Math.random() * 12, 0, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+      // 中央被轮胎磨出的浅色土带
+      const wear = ctx.createLinearGradient(0, 0, 256, 0)
+      wear.addColorStop(0, 'rgba(160,140,104,0)')
+      wear.addColorStop(0.35, 'rgba(160,140,104,0.16)')
+      wear.addColorStop(0.5, 'rgba(174,154,116,0.22)')
+      wear.addColorStop(0.65, 'rgba(160,140,104,0.16)')
+      wear.addColorStop(1, 'rgba(160,140,104,0)')
+      ctx.fillStyle = wear
+      ctx.fillRect(0, 0, 256, 1024)
     })
     const concreteTex = canvasTex(256, 256, (ctx) => {
-      ctx.fillStyle = '#777268'
+      // 停机坪同样为压实的珊瑚土/泥土，不画水泥分缝
+      ctx.fillStyle = '#978463'
       ctx.fillRect(0, 0, 256, 256)
-      speckle(ctx, 256, 256, 700, ['#666157', '#857f73', '#6e695f'], 0.26, 2.4)
-      ctx.strokeStyle = 'rgba(40,38,34,0.35)'
-      ctx.lineWidth = 2
-      for (let i = 0; i <= 4; i += 1) {
+      for (let i = 0; i < 26; i += 1) {
+        ctx.globalAlpha = 0.1 + Math.random() * 0.14
+        ctx.fillStyle = ['#857253', '#a8946f', '#7c6a4b', '#b09a74'][Math.floor(Math.random() * 4)]
         ctx.beginPath()
-        ctx.moveTo(i * 64, 0)
-        ctx.lineTo(i * 64, 256)
-        ctx.stroke()
+        ctx.ellipse(Math.random() * 256, Math.random() * 256, 20 + Math.random() * 60, 16 + Math.random() * 50, Math.random() * Math.PI, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.globalAlpha = 1
+      speckle(ctx, 256, 256, 1100, ['#756345', '#b09a74', '#8a7756', '#68573b'], 0.3, 2.6)
+      for (let i = 0; i < 6; i += 1) {
+        ctx.strokeStyle = 'rgba(70,56,38,' + (0.08 + Math.random() * 0.1).toFixed(3) + ')'
+        ctx.lineWidth = 2 + Math.random() * 4
         ctx.beginPath()
-        ctx.moveTo(0, i * 64)
-        ctx.lineTo(256, i * 64)
+        const y = Math.random() * 256
+        ctx.moveTo(0, y)
+        ctx.quadraticCurveTo(128, y + (Math.random() - 0.5) * 30, 256, y + (Math.random() - 0.5) * 20)
         ctx.stroke()
       }
     })
-    concreteTex.repeat.set(0.25, 0.25)
+    concreteTex.repeat.set(0.5, 0.5)
 
     const sandMat = new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.96, metalness: 0 })
     const grassMat = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.94, metalness: 0 })
@@ -407,9 +448,9 @@ export class MidwayScene implements SceneRuntime {
     const grassLightMat = new THREE.MeshStandardMaterial({ color: 0x6f7f57, roughness: 0.95 })
     const reefMat = new THREE.MeshStandardMaterial({ color: 0x15557a, roughness: 0.35, metalness: 0.05, transparent: true, opacity: 0.42, depthWrite: false })
     const shallowMat = new THREE.MeshStandardMaterial({ color: 0x1e6f96, roughness: 0.3, metalness: 0.04, transparent: true, opacity: 0.36, depthWrite: false })
-    const runwayMat = new THREE.MeshStandardMaterial({ map: runwayTex, roughness: 0.88, metalness: 0.04 })
-    const apronMat = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.9, metalness: 0.02 })
-    const taxiMat = new THREE.MeshStandardMaterial({ color: 0x5f5c55, roughness: 0.93 })
+    const runwayMat = new THREE.MeshStandardMaterial({ map: runwayTex, roughness: 0.97, metalness: 0 })
+    const apronMat = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.97, metalness: 0 })
+    const taxiMat = new THREE.MeshStandardMaterial({ color: 0x7d6b4d, roughness: 0.96 })
     const roadMat = new THREE.MeshStandardMaterial({ color: 0x95845f, roughness: 0.97 })
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x716c61, roughness: 0.86, metalness: 0.06 })
     const roofMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.84, metalness: 0.1 })
@@ -628,11 +669,10 @@ export class MidwayScene implements SceneRuntime {
       g.add(wall)
     }
 
-    // 成片热带树林：树干与树冠用 InstancedMesh，控制绘制开销
-    const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 })
-    const canopyMat2 = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.93, metalness: 0 })
-    const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x5d4934, roughness: 0.96 })
-    this.airfieldMats.push(canopyMat, canopyMat2, treeTrunkMat)
+    // 成片热带树林：树干 + 分枝 + 多叶团不规则树冠，全部用 InstancedMesh 保持性能
+    const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0 })
+    const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x5b4735, roughness: 0.95 })
+    this.airfieldMats.push(canopyMat, treeTrunkMat)
     let treeSeed = 19420604
     const treeRnd = (): number => {
       treeSeed = (treeSeed * 1664525 + 1013904223) >>> 0
@@ -641,12 +681,10 @@ export class MidwayScene implements SceneRuntime {
     const groveDefs: [number, number, number, number, number][] = [
       [-76, -32, 13, 9, 32], [-76, 20, 12, 10, 30], [-54, 45, 9, 5, 18],
       [6, -57, 24, 4.4, 26], [66, -34, 17, 10, 30], [80, 18, 11, 11, 30],
-      [28, 55, 15, 4.4, 16], [46, 46, 8, 3.5, 10]
+      [28, 55, 15, 4.4, 16], [48, 49, 8, 3.5, 10]
     ]
     const forest: {
-      x: number; z: number; s: number; h: number; rot: number
-      sx: number; sy: number; sz: number; color: THREE.Color
-      second: boolean; ox: number; oz: number
+      x: number; z: number; s: number; h: number; rot: number; leanX: number; leanZ: number; color: THREE.Color
     }[] = []
     for (const [gx, gz, rx, rz, count] of groveDefs) {
       let placed = 0
@@ -658,51 +696,95 @@ export class MidwayScene implements SceneRuntime {
         const x = gx + Math.cos(a) * rx * r
         const z = gz + Math.sin(a) * rz * r
         if ((x / 100) ** 2 + (z / 60.5) ** 2 > 1) continue
-        const s = 0.78 + treeRnd() * 0.62
-        const h = 1.7 + s * 1.35
+        const s = 0.85 + treeRnd() * 0.6
+        const h = 1.35 + s * 0.95
         forest.push({
           x, z, s, h,
           rot: treeRnd() * Math.PI * 2,
-          sx: (1.25 + treeRnd() * 0.55) * s,
-          sy: (0.95 + treeRnd() * 0.5) * s,
-          sz: (1.25 + treeRnd() * 0.55) * s,
-          color: new THREE.Color().setHSL(0.27 + treeRnd() * 0.075, 0.24 + treeRnd() * 0.12, 0.16 + treeRnd() * 0.12),
-          second: treeRnd() < 0.72,
-          ox: (treeRnd() - 0.5) * 1.6 * s,
-          oz: (treeRnd() - 0.5) * 1.6 * s
+          leanX: (treeRnd() - 0.5) * 0.14,
+          leanZ: (treeRnd() - 0.5) * 0.14,
+          color: new THREE.Color().setHSL(0.25 + treeRnd() * 0.08, 0.32 + treeRnd() * 0.14, 0.15 + treeRnd() * 0.11)
         })
         placed += 1
       }
     }
     const dummy = new THREE.Object3D()
     const treeBase = surf + 0.055
-    const forestTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.24, 1, 6), treeTrunkMat, forest.length)
-    const canopyGeo = new THREE.IcosahedronGeometry(1, 1)
-    const canopyA = new THREE.InstancedMesh(canopyGeo, canopyMat, forest.length)
-    const secondTrees = forest.filter((t) => t.second)
-    const canopyB = new THREE.InstancedMesh(canopyGeo, canopyMat2, secondTrees.length)
+    const forestTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.1, 0.22, 1, 8), treeTrunkMat, forest.length)
+    // 不规则树冠叶团：球面顶点做轻微径向扰动，避免规则圆球感
+    const canopyGeo = new THREE.SphereGeometry(1, 9, 7)
+    {
+      const pos = canopyGeo.attributes.position
+      for (let i = 0; i < pos.count; i += 1) {
+        const x = pos.getX(i)
+        const y = pos.getY(i)
+        const z = pos.getZ(i)
+        const r = 1 + 0.12 * Math.sin(x * 3.1 + y * 2.3 + z * 1.7) + 0.07 * Math.cos(y * 4.1 - z * 2.9)
+        pos.setXYZ(i, x * r, y * r, z * r)
+      }
+      canopyGeo.computeVertexNormals()
+    }
+    const lobes: {
+      x: number; y: number; z: number; sx: number; sy: number; sz: number; rot: number; color: THREE.Color
+    }[] = []
+    const branches: { sx: number; sy: number; sz: number; ex: number; ey: number; ez: number; thick: number }[] = []
     forest.forEach((t, i) => {
       dummy.position.set(t.x, treeBase + t.h / 2, t.z)
-      dummy.rotation.set(0, t.rot, 0)
+      dummy.rotation.set(t.leanX, t.rot, t.leanZ)
       dummy.scale.set(t.s, t.h, t.s)
       dummy.updateMatrix()
       forestTrunks.setMatrixAt(i, dummy.matrix)
-      dummy.position.set(t.x, treeBase + t.h + t.sy * 0.5, t.z)
-      dummy.rotation.set(0, t.rot, 0)
-      dummy.scale.set(t.sx, t.sy, t.sz)
-      dummy.updateMatrix()
-      canopyA.setMatrixAt(i, dummy.matrix)
-      canopyA.setColorAt(i, t.color)
+      const crownR = t.s * (1.05 + treeRnd() * 0.25)
+      const crownY = treeBase + t.h + crownR * 0.5
+      lobes.push({
+        x: t.x, y: crownY, z: t.z,
+        sx: crownR * 1.05, sy: crownR * 0.8, sz: crownR * 1.0,
+        rot: t.rot, color: t.color
+      })
+      for (let k = 0; k < 5; k += 1) {
+        const a = (k / 5) * Math.PI * 2 + treeRnd() * 0.9
+        const rr = crownR * (0.5 + treeRnd() * 0.25)
+        const sr = crownR * (0.5 + treeRnd() * 0.22)
+        const ox = Math.cos(a) * rr
+        const oz = Math.sin(a) * rr
+        const oy = (treeRnd() - 0.45) * crownR * 0.8
+        lobes.push({
+          x: t.x + ox, y: crownY + oy, z: t.z + oz,
+          sx: sr, sy: sr * 0.8, sz: sr * 0.92,
+          rot: treeRnd() * Math.PI * 2,
+          color: t.color.clone().offsetHSL((treeRnd() - 0.5) * 0.035, (treeRnd() - 0.5) * 0.08, (treeRnd() - 0.5) * 0.09 + (oy < 0 ? -0.03 : 0.03))
+        })
+        if (k < 3) {
+          branches.push({
+            sx: t.x, sy: treeBase + t.h * (0.62 + k * 0.08), sz: t.z,
+            ex: t.x + ox * 0.85, ey: crownY + oy * 0.9, ez: t.z + oz * 0.85,
+            thick: t.s * (0.32 + k * 0.04)
+          })
+        }
+      }
     })
-    secondTrees.forEach((t, i) => {
-      dummy.position.set(t.x + t.ox, treeBase + t.h + t.sy * 0.35 + t.s * 0.35, t.z + t.oz)
-      dummy.rotation.set(0, t.rot * 1.7, 0)
-      dummy.scale.set(t.sx * 0.7, t.sy * 0.66, t.sz * 0.7)
+    const canopy = new THREE.InstancedMesh(canopyGeo, canopyMat, lobes.length)
+    lobes.forEach((l, i) => {
+      dummy.position.set(l.x, l.y, l.z)
+      dummy.rotation.set(0, l.rot, 0)
+      dummy.scale.set(l.sx, l.sy, l.sz)
       dummy.updateMatrix()
-      canopyB.setMatrixAt(i, dummy.matrix)
-      canopyB.setColorAt(i, t.color.clone().offsetHSL(0.012, 0.02, 0.045))
+      canopy.setMatrixAt(i, dummy.matrix)
+      canopy.setColorAt(i, l.color)
     })
-    for (const mesh of [forestTrunks, canopyA, canopyB]) {
+    const branchMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.1, 1, 6), treeTrunkMat, branches.length)
+    const upVec = new THREE.Vector3(0, 1, 0)
+    const dirVec = new THREE.Vector3()
+    branches.forEach((br, i) => {
+      dirVec.set(br.ex - br.sx, br.ey - br.sy, br.ez - br.sz)
+      const len = dirVec.length()
+      dummy.position.set((br.sx + br.ex) / 2, (br.sy + br.ey) / 2, (br.sz + br.ez) / 2)
+      dummy.quaternion.setFromUnitVectors(upVec, dirVec.normalize())
+      dummy.scale.set(br.thick, len, br.thick)
+      dummy.updateMatrix()
+      branchMesh.setMatrixAt(i, dummy.matrix)
+    })
+    for (const mesh of [forestTrunks, canopy, branchMesh]) {
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
       mesh.frustumCulled = false
@@ -754,6 +836,11 @@ export class MidwayScene implements SceneRuntime {
     g.updateMatrixWorld(true)
     this.airfield = g
     this.scene.add(g)
+  }
+
+  /** 暂停自由观察限制：镜头不得钻入海面/岛屿地面以下 */
+  getPauseLookLimits(): PauseLookLimits {
+    return { spheres: [], minDistance: 0.02, maxDistance: 2000, minY: 1.4 }
   }
 
   attachRenderer(renderer: THREE.WebGLRenderer): void {
@@ -822,6 +909,8 @@ export class MidwayScene implements SceneRuntime {
       const home = SHIP_HOME[ship.key]
       ship.root.visible = true
       ship.root.position.set(home[0], home[1], home[2])
+      ship.root.userData.baseX = home[0]
+      ship.root.userData.baseZ = home[2]
       ship.root.rotation.set(0, 0, 0)
       ship.roll = 0
       ship.rollTarget = 0
@@ -837,7 +926,10 @@ export class MidwayScene implements SceneRuntime {
     for (const extra of this.fleet.values()) {
       extra.root.visible = false
       extra.root.position.set(0, 0, 0)
+      extra.root.userData.baseX = 0
+      extra.root.userData.baseZ = 0
       extra.root.rotation.set(0, 0, 0)
+      extra.body.rotation.set(0, 0, 0)
     }
     this.prologueMode = null
     this.islandBurning = false
@@ -868,6 +960,9 @@ export class MidwayScene implements SceneRuntime {
   }
 
   private updateShips(dt: number): void {
+    const t = this.elapsed
+    const drift = this.act === 'prologue' && this.prologueMode !== 'midway' ? this.spent * PROLOGUE_DRIFT_SPEED : 0
+    let phaseIndex = 0
     for (const ship of this.ships.values()) {
       if (Math.abs(ship.rollTarget - ship.roll) > 0.0005) {
         ship.roll += (ship.rollTarget - ship.roll) * Math.min(1, dt * 1.1)
@@ -875,8 +970,20 @@ export class MidwayScene implements SceneRuntime {
       if (Math.abs(ship.sinkTarget - ship.sink) > 0.0005) {
         ship.sink += (ship.sinkTarget - ship.sink) * Math.min(1, dt * 0.4)
       }
-      ship.body.rotation.set(0, 0, ship.roll)
+      const phase = phaseIndex * 1.7 + 0.4
+      phaseIndex += 1
+      const heave = Math.sin(t * 0.85 + phase) * 0.12 + Math.sin(t * 0.47 + phase * 1.6) * 0.05
+      const pitch = Math.sin(t * 0.62 + phase * 0.8) * 0.011
+      const rollWave = Math.sin(t * 0.52 + phase * 1.3) * 0.016
+      ship.body.rotation.set(pitch, 0, ship.roll + rollWave)
       ship.body.position.y = -ship.sink
+      if (ship.root.visible) {
+        const baseX = ship.root.userData.baseX ?? ship.root.position.x
+        const baseZ = ship.root.userData.baseZ ?? ship.root.position.z
+        ship.root.position.x = baseX + drift + Math.sin(t * 0.21 + phase) * 0.5
+        ship.root.position.z = baseZ + Math.cos(t * 0.17 + phase) * 0.24
+        ship.root.position.y = heave * Math.max(0, 1 - ship.sink * 0.6)
+      }
 
       if (ship.burn > 0) {
         ship.emitTimer -= dt
@@ -907,6 +1014,20 @@ export class MidwayScene implements SceneRuntime {
           }
         }
       }
+    }
+    for (const extra of this.fleet.values()) {
+      if (!extra.root.visible) continue
+      const phase = phaseIndex * 1.3 + 0.9
+      phaseIndex += 1
+      const heave = Math.sin(t * 0.8 + phase) * 0.11 + Math.sin(t * 0.43 + phase * 1.5) * 0.045
+      const pitch = Math.sin(t * 0.58 + phase * 0.9) * 0.012
+      const rollWave = Math.sin(t * 0.49 + phase * 1.2) * 0.017
+      const baseX = extra.root.userData.baseX ?? 0
+      const baseZ = extra.root.userData.baseZ ?? 0
+      extra.root.position.x = baseX + drift + Math.sin(t * 0.2 + phase) * 0.45
+      extra.root.position.z = baseZ + Math.cos(t * 0.16 + phase) * 0.22
+      extra.root.position.y = heave
+      extra.body.rotation.set(pitch, 0, rollWave)
     }
   }
 
@@ -1133,6 +1254,8 @@ export class MidwayScene implements SceneRuntime {
     if (!ship) return
     ship.root.visible = true
     ship.root.position.set(x, 0, z)
+    ship.root.userData.baseX = x
+    ship.root.userData.baseZ = z
     ship.root.rotation.set(0, PROLOGUE_SHIP_YAW + yaw, 0)
     ship.root.updateMatrixWorld(true)
   }
@@ -1142,6 +1265,8 @@ export class MidwayScene implements SceneRuntime {
     if (!ship) return
     ship.root.visible = true
     ship.root.position.set(x, 0, z)
+    ship.root.userData.baseX = x
+    ship.root.userData.baseZ = z
     ship.root.rotation.set(0, PROLOGUE_SHIP_YAW + yaw, 0)
   }
 
@@ -1164,61 +1289,63 @@ export class MidwayScene implements SceneRuntime {
     if (mode === 'ijnMain') {
       // 山本主力部队（第一战队大和、长门、陆奥 + 凤翔 + 第三驱逐舰战队警戒）
       this.placeFleet('yamato', 0, -6, 0.02)
-      this.placeFleet('nagato', 42, 16, 0.03)
-      this.placeFleet('mutsu', -40, 18, 0.02)
-      this.placeFleet('hosho', -56, -18, 0.03)
-      this.placeFleet('sendai', 78, -26, 0.02)
-      this.placeFleet('mainDd1', -102, 44, 0.02)
-      this.placeFleet('mainDd2', -38, 62, 0.03)
-      this.placeFleet('mainDd3', 32, 66, 0.02)
-      this.placeFleet('mainDd4', 96, 34, 0.03)
+      this.placeFleet('nagato', 50, 19, 0.03)
+      this.placeFleet('mutsu', -48, 22, 0.02)
+      this.placeFleet('hosho', -67, -22, 0.03)
+      this.placeFleet('sendai', 94, -31, 0.02)
+      this.placeFleet('mainDd1', -122, 53, 0.02)
+      this.placeFleet('mainDd2', -46, 74, 0.03)
+      this.placeFleet('mainDd3', 38, 79, 0.02)
+      this.placeFleet('mainDd4', 115, 41, 0.03)
     } else if (mode === 'ijnKido') {
       // 第一航空舰队：赤城、加贺（第一航空战队）、苍龙、飞龙（第二航空战队）箱形队列
       // 1 单位 = 10 米：航母相距约 600–700 米（约 2.5 个舰长），护航舰在外圈约 1 公里警戒
-      this.placeCarrier('akagi', -35, -28, 0.02)
-      this.placeCarrier('kaga', 37, -26, 0.03)
-      this.placeCarrier('soryu', -36, 32, 0.02)
-      this.placeCarrier('hiryu', 36, 36, 0.03)
+      this.placeCarrier('akagi', -48, -42, 0.02)
+      this.placeCarrier('kaga', 48, -40, 0.03)
+      this.placeCarrier('soryu', -48, 46, 0.02)
+      this.placeCarrier('hiryu', 48, 48, 0.03)
       // 第三战队第二小队（榛名、雾岛）与第八战队（利根、筑摩）
-      this.placeFleet('haruna', -80, -62, 0.03)
-      this.placeFleet('kirishima', 82, -60, 0.03)
-      this.placeFleet('tone1', -104, 6, 0.03)
-      this.placeFleet('tone2', 106, 2, 0.03)
-      // 第十驱逐舰战队旗舰长良 + 11 艘驱逐舰，环列外圈警戒
-      this.placeFleet('isuzu', -5, -92, 0.02)
-      this.placeFleet('kagero1', -22, -112, 0.02)
-      this.placeFleet('kagero2', 22, -114, 0.03)
-      this.placeFleet('kagero3', -100, -52, 0.02)
-      this.placeFleet('kagero4', 103, -49, 0.03)
-      this.placeFleet('kagero5', -118, 22, 0.02)
-      this.placeFleet('kagero6', 120, 27, 0.02)
-      this.placeFleet('kagero7', -102, 78, 0.03)
-      this.placeFleet('kagero8', 105, 84, 0.03)
-      this.placeFleet('kagero9', -58, 106, 0.02)
-      this.placeFleet('kagero10', 61, 110, 0.02)
-      this.placeFleet('kagero11', 0, 124, 0.02)
+      this.placeFleet('haruna', -108, -86, 0.03)
+      this.placeFleet('kirishima', 110, -84, 0.03)
+      this.placeFleet('tone1', -140, 8, 0.03)
+      this.placeFleet('tone2', 142, 4, 0.03)
+      // 第十驱逐舰战队旗舰长良 + 11 艘驱逐舰，环列外圈警戒（间距较旧版再拉开约 1.35 倍）
+      this.placeFleet('isuzu', -6, -124, 0.02)
+      this.placeFleet('kagero1', -30, -150, 0.02)
+      this.placeFleet('kagero2', 30, -152, 0.03)
+      this.placeFleet('kagero3', -136, -72, 0.02)
+      this.placeFleet('kagero4', 139, -68, 0.03)
+      this.placeFleet('kagero5', -158, 30, 0.02)
+      this.placeFleet('kagero6', 160, 36, 0.02)
+      this.placeFleet('kagero7', -138, 106, 0.03)
+      this.placeFleet('kagero8', 142, 114, 0.03)
+      this.placeFleet('kagero9', -78, 144, 0.02)
+      this.placeFleet('kagero10', 82, 150, 0.02)
+      this.placeFleet('kagero11', 0, 168, 0.02)
     } else if (mode === 'usFleet') {
       // 第16特混舰队（中心约 -82, 30）：企业号、大黄蜂号相距约 1.0 公里，4 巡洋舰与 4 驱逐舰在外围拉开宽广屏护圈
       this.placeCarrier('enterprise', -121, -9, 0.02)
       this.placeFleet('hornet', -42, 57, 0.02)
-      this.placeFleet('neworleans1', -151, 6, 0.03)
-      this.placeFleet('neworleans2', -136, 123, 0.03)
-      this.placeFleet('pensacola', -76, -54, 0.03)
-      this.placeFleet('atlanta', -13, 30, 0.02)
-      this.placeFleet('porter1', -147, 75, 0.02)
-      this.placeFleet('porter2', -52, -75, 0.02)
-      this.placeFleet('porter3', -12, 105, 0.02)
-      this.placeFleet('porter4', -97, 144, 0.02)
+      this.placeFleet('neworleans1', -165, 1, 0.03)
+      this.placeFleet('neworleans2', -147, 142, 0.03)
+      this.placeFleet('pensacola', -75, -71, 0.03)
+      this.placeFleet('atlanta', 1, 30, 0.02)
+      this.placeFleet('porter1', -160, 84, 0.02)
+      this.placeFleet('porter2', -46, -96, 0.02)
+      this.placeFleet('porter3', 2, 120, 0.02)
+      this.placeFleet('porter4', -100, 167, 0.02)
       // 第17特混舰队（中心约 90, 40，与第16特混舰队相隔约 1.7 公里）：约克城号 + 波特兰、阿斯托利亚 + 2 驱逐舰，间距同步拉开
       this.placeCarrier('yorktown', 90, 40, 0.02)
-      this.placeFleet('portland', 30, -23, 0.03)
-      this.placeFleet('neworleans3', 144, -23, 0.03)
-      this.placeFleet('porter5', 45, 103, 0.02)
-      this.placeFleet('porter6', 138, 109, 0.02)
+      this.placeFleet('portland', 18, -36, 0.03)
+      this.placeFleet('neworleans3', 155, -36, 0.03)
+      this.placeFleet('porter5', 36, 116, 0.02)
+      this.placeFleet('porter6', 148, 123, 0.02)
     }
   }
 
   private prologueMode: PrologueMode | null = null
+  /** 上一帧序幕进度：用于在段三各机坪镜头切换时硬切 */
+  private prologueLastP = 0
 
   /** 南云机动部队上空护航零战：4 组三机编队，分别在不同方位/高度盘旋 */
   private setupKidoCap(): {
@@ -1268,6 +1395,7 @@ export class MidwayScene implements SceneRuntime {
 
   private setupPrologue(): void {
     this.prologueMode = 'ijnMain'
+    this.prologueLastP = 0
     this.applyFleetLayout('ijnMain')
     this.actData = {
       zeros: this.spawnGuards(),
@@ -1301,15 +1429,15 @@ export class MidwayScene implements SceneRuntime {
       // 东侧停机坪：复仇者、野猫与无畏
       parked('avenger', 35, 0, -0.12),
       parked('avenger', 39, 3.5, 0.18),
-      parked('wildcat', 21, -4, 0.2),
-      parked('wildcat', 25, -1, -0.15),
+      parked('wildcat', 21, -4, 0.2 + Math.PI),
+      parked('wildcat', 25, -1, -0.15 + Math.PI),
       parked('sbd', 22, 5, 0.05),
       parked('sbd', 25, 8, 0.22),
       parked('sbd', 29, 5.5, -0.18),
       parked('sbd', 32, 8.5, 0.32),
       // 东南停机坪：战斗机与无畏
-      parked('wildcat', 15, 31, 0.22),
-      parked('wildcat', 19, 35, -0.08),
+      parked('wildcat', 15, 31, 0.22 + Math.PI),
+      parked('wildcat', 19, 35, -0.08 + Math.PI),
       parked('buffalo', 14, 38, -0.25),
       parked('buffalo', 20, 40, 0.15),
       parked('sbd', 24, 33, 0.1),
@@ -1337,22 +1465,29 @@ export class MidwayScene implements SceneRuntime {
   }
 
   private updatePrologue(_dt: number, p: number): void {
-    // 228 秒序幕：19 条字幕每条 12 秒，分五段——
-    // 0–48s 山本主力部队（4 条字幕）
-    // 48–96s 南云机动部队（4 条字幕）
-    // 96–144s 中途岛美军东岛机场与停放机群（4 条字幕）
-    // 144–192s 美军第16、第17特混舰队分别成队（4 条字幕）
-    // 192–228s 双方指挥官与全景收束（3 条字幕）
-    const t1 = 48 / 228
-    const t2 = 96 / 228
-    const t3 = 144 / 228
-    const t4 = 192 / 228
-    const mode: PrologueMode = p < t1 ? 'ijnMain' : p < t2 ? 'ijnKido' : p < t3 ? 'midway' : 'usFleet'
+    // 198 秒序幕：五段不等长（54/46/32/36/30 秒）——
+    // 0–54s 山本主力出动 → 大和舰首掠过的近距离特写（主炮/副炮/舰桥）
+    // 54–100s 南云机动部队 → 赤城特写 → 拉高绕出展示四航母与护航圈（密电破译与兵力对比仅以字幕交代，不与美军同框）
+    // 100–132s 中途岛东岛机场与岸基机群（无卡片）
+    // 132–168s 美军第16/第17特混舰队设伏（无卡片）
+    // 168–198s 双方指挥官：168–184s 美军两支特混舰队全景 → 184s 硬切南云四艘航母，双方相隔数百海里不同框
+    const t1 = 54 / 198
+    const t2 = 100 / 198
+    const t3 = 132 / 198
+    const t4 = 168 / 198
+    const tCut = 184 / 198
+    const mode: PrologueMode =
+      p < t1 ? 'ijnMain' : p < t2 ? 'ijnKido' : p < t3 ? 'midway' : p < tCut ? 'usFleet' : 'ijnKido'
     if (mode !== this.prologueMode) {
       this.prologueMode = mode
       this.applyFleetLayout(mode)
       this.cameraCut = true
     }
+    // 段三按字幕节点硬切四个机场近景（108/116/124s），避免镜头在机坪之间穿树飞行
+    for (const boundary of [108 / 198, 116 / 198, 124 / 198]) {
+      if (this.prologueLastP < boundary && p >= boundary) this.cameraCut = true
+    }
+    this.prologueLastP = p
     if (this.island) this.island.visible = false
     if (this.airfield) this.airfield.visible = mode === 'midway'
 
@@ -1365,62 +1500,85 @@ export class MidwayScene implements SceneRuntime {
 
     let cam: { pos: THREE.Vector3; look: THREE.Vector3 }
     if (p < t1) {
-      // 山本主力部队：先全景交代长门/陆奥/凤翔/警戒圈，再压低贴近大和号横移特写，最后略拉远
+      // 山本主力：高位全景推进 → 压低靠近大和 → 从舰首沿左舷缓慢掠过（主炮、副炮、舰桥）→ 舰尾收束
       cam = this.rangeCam(p, 0, t1, [
-        { t: 0, pos: [64, 30, 112], look: [-2, 4, 2] },
-        { t: 0.3, pos: [42, 17, 86], look: [0, 4, 0] },
-        { t: 0.55, pos: [20, 8.5, 58], look: [0, 5.5, -6] },
-        { t: 0.78, pos: [4, 7, 40], look: [2, 5.8, -6] },
-        { t: 0.92, pos: [-14, 8, 42], look: [0, 5.5, -5] },
-        { t: 1, pos: [-28, 11, 54], look: [-2, 5, -3] }
+        { t: 0, pos: [84, 38, 150], look: [0, 4, 8] },
+        { t: 0.16, pos: [58, 24, 112], look: [0, 4, 4] },
+        { t: 0.3, pos: [36, 14, 74], look: [0, 4.5, -3] },
+        { t: 0.44, pos: [23, 8.5, 42], look: [2, 5, -6] },
+        { t: 0.54, pos: [21, 4.4, 16], look: [9, 3.6, -6] },
+        { t: 0.63, pos: [17.5, 2.7, 0.8], look: [10, 2.8, -6] },
+        { t: 0.72, pos: [10, 3.4, 1.0], look: [2, 3.6, -6] },
+        { t: 0.82, pos: [0, 4.2, 1.2], look: [-2, 4.4, -6] },
+        { t: 0.91, pos: [-9, 5.0, 1.2], look: [-6, 4.8, -6] },
+        { t: 1, pos: [-18, 6.2, 1.6], look: [-10, 4.4, -6] }
       ])
     } else if (p < t2) {
-      // 日军机动部队：贴近四航母箱形队，随后拉高绕到外侧展示 11 驱警戒圈
+      // 南云机动部队：高位箱形队 → 贴近赤城左舷特写 → 拉高绕出展示四航母与护航圈
       cam = this.rangeCam(p, t1, t2, [
-        { t: 0, pos: [74, 34, 148], look: [0, 5, 2] },
-        { t: 0.27, pos: [10, 26, 122], look: [0, 5, 2] },
-        { t: 0.5, pos: [-32, 48, 168], look: [0, 3, 0] },
-        { t: 0.75, pos: [-108, 38, 134], look: [0, 4, 6] },
-        { t: 1, pos: [-46, 58, 196], look: [0, 3, 4] }
+        { t: 0, pos: [110, 52, 250], look: [0, 5, 4] },
+        { t: 0.16, pos: [62, 40, 205], look: [0, 5, 0] },
+        { t: 0.26, pos: [-8, 20, 14], look: [-36, 4, -30] },
+        { t: 0.32, pos: [-22, 6, -28], look: [-40, 3.8, -42] },
+        { t: 0.37, pos: [-28, 3.0, -51.5], look: [-40, 3.4, -42] },
+        { t: 0.44, pos: [-42, 5.8, -53.5], look: [-50, 3.2, -42] },
+        { t: 0.51, pos: [-56, 7.0, -54.0], look: [-60, 3.4, -42] },
+        { t: 0.57, pos: [-69, 8.0, -54.5], look: [-64, 3.8, -42] },
+        { t: 0.66, pos: [-30, 42, 130], look: [0, 4, 0] },
+        { t: 0.8, pos: [20, 56, 190], look: [0, 4, 0] },
+        { t: 1, pos: [80, 66, 250], look: [0, 3, 4] }
       ])
     } else if (p < t3) {
-      // 中途岛东岛机场：高空俯瞰全岛 → 东南机坪战斗机 → 水上飞机坡道 → 东机坪舰载机 → 西机坪陆航轰炸机 → 拉远
-      // u=0.25/0.5/0.75 与四条字幕（机场、F4F/F2A、SBD/TBF/PBY、B-17/B-26）对齐
+      // 中途岛东岛机场：四个贴近机坪/跑道的近景镜头（泥土跑道、东南机坪战斗机、东机坪舰载机/PBY、西机坪轰炸机），不展示全岛俯瞰
       cam = this.rangeCam(p, t2, t3, [
-        { t: 0, pos: [154, 88, 206], look: [0, 1, -4] },
-        { t: 0.14, pos: [98, 48, 138], look: [0, 2, -2] },
-        { t: 0.26, pos: [36, 8, 58], look: [18, 1.5, 36] },
-        { t: 0.38, pos: [31, 5.8, 48], look: [18, 1.3, 37] },
-        { t: 0.44, pos: [46, 6.5, 62], look: [30, 1.3, 45] },
-        { t: 0.52, pos: [78, 7.5, 80], look: [65, 1.2, 57] },
-        { t: 0.58, pos: [52, 7.5, 34], look: [31, 1.3, 5] },
-        { t: 0.64, pos: [42, 5.5, 22], look: [30, 1.2, 4] },
-        { t: 0.7, pos: [14, 8, 15], look: [-14, 1.5, 2] },
-        { t: 0.76, pos: [-15, 6, 17], look: [-29, 1.4, 2] },
-        { t: 0.87, pos: [-11, 4.8, 21], look: [-28, 1.2, 4] },
-        { t: 0.94, pos: [-46, 16, 52], look: [-22, 1.6, 4] },
-        { t: 1, pos: [-106, 50, 160], look: [-4, 2, 0] }
+        { t: 0, pos: [1.5, 2.8, -24], look: [2.5, 1.0, 2] },
+        { t: 0.12, pos: [2, 2.4, -12], look: [5, 1.0, 8] },
+        { t: 0.25, pos: [4, 2.2, -2], look: [10, 1.0, 14] },
+        { t: 0.25, pos: [17, 2.0, 26], look: [20, 1.1, 35] },
+        { t: 0.37, pos: [19, 1.6, 29], look: [21, 1.0, 36] },
+        { t: 0.5, pos: [23, 1.5, 30], look: [25, 0.9, 37] },
+        { t: 0.5, pos: [17, 1.8, 1], look: [27, 1.0, 4] },
+        { t: 0.62, pos: [20, 1.5, 3], look: [30, 0.9, 5] },
+        { t: 0.68, pos: [40, 6.5, 30], look: [56, 1.2, 46] },
+        { t: 0.75, pos: [55, 3.2, 46], look: [66, 1.2, 57] },
+        { t: 0.75, pos: [-8, 2.6, -2], look: [-25, 1.5, 4] },
+        { t: 0.87, pos: [-15, 2.0, 1], look: [-28, 1.3, 5] },
+        { t: 1, pos: [-26, 5.2, 12], look: [-32, 1.4, 8] }
       ])
     } else if (p < t4) {
-      // 美军两支特混舰队：先贴近第16特混舰队，再拉高展示两队相隔的洋面，最后推向第17特混舰队的约克城号
+      // 美军设伏：企业号近景 → 第16特混舰队 → 两支舰队全景 → 推向约克城
       cam = this.rangeCam(p, t3, t4, [
-        { t: 0, pos: [-48, 58, 188], look: [-82, 5, 34] },
-        { t: 0.25, pos: [-70, 42, 162], look: [-82, 4, 32] },
-        { t: 0.5, pos: [0, 150, 365], look: [0, 4, 30] },
-        { t: 0.75, pos: [136, 44, 158], look: [88, 4, 40] },
-        { t: 1, pos: [158, 54, 200], look: [86, 4, 42] }
+        { t: 0, pos: [-100, 3.2, -3.0], look: [-112, 3.2, -9] },
+        { t: 0.11, pos: [-106, 3.0, -2.8], look: [-116, 3.9, -9] },
+        { t: 0.22, pos: [-112, 3.3, -2.6], look: [-122, 4.1, -9] },
+        { t: 0.3, pos: [-124, 4.2, -2.2], look: [-130, 3.8, -9] },
+        { t: 0.36, pos: [-136, 5.5, -1.8], look: [-132, 4.0, -9] },
+        { t: 0.43, pos: [-104, 16, 26], look: [-118, 4, -9] },
+        { t: 0.5, pos: [-66, 36, 142], look: [-82, 5, 34] },
+        { t: 0.58, pos: [0, 150, 365], look: [0, 4, 30] },
+        { t: 0.78, pos: [136, 44, 158], look: [88, 4, 40] },
+        { t: 0.88, pos: [124, 18, 64], look: [97, 4, 42] },
+        { t: 1, pos: [108, 5.2, 48.5], look: [96, 4.2, 40] }
+      ])
+    } else if (p < tCut) {
+      // 双方指挥官：承接约克城镜头，拉高俯瞰美军两支特混舰队
+      cam = this.rangeCam(p, t4, tCut, [
+        { t: 0, pos: [108, 5.2, 48.5], look: [96, 4.2, 40] },
+        { t: 0.5, pos: [80, 96, 318], look: [24, 4, 32] },
+        { t: 1, pos: [0, 150, 365], look: [0, 4, 30] }
       ])
     } else {
-      // 双方指挥官：镜头从约克城号一侧缓缓拉远并压低俯角，让两支分开机动的特混舰队同框
-      cam = this.rangeCam(p, t4, 1, [
-        { t: 0, pos: [166, 60, 216], look: [86, 4, 42] },
-        { t: 0.45, pos: [36, 96, 392], look: [4, 4, 30] },
-        { t: 1, pos: [-8, 112, 422], look: [0, 4, 28] }
+      // 184–198s 硬切南云四艘航母与护航圈（与美军相隔数百海里，不同框）
+      cam = this.rangeCam(p, tCut, 1, [
+        { t: 0, pos: [64, 58, 222], look: [0, 3, 4] },
+        { t: 0.5, pos: [36, 50, 204], look: [0, 4, 2] },
+        { t: 1, pos: [4, 52, 212], look: [0, 4, 4] }
       ])
     }
     const wobble = Math.sin(this.spent * 0.35) * 0.3
-    this.cameraGoal.copy(cam.pos).add(new THREE.Vector3(0, wobble, 0))
-    this.lookGoal.copy(cam.look)
+    const drift = this.prologueMode !== 'midway' ? this.spent * PROLOGUE_DRIFT_SPEED : 0
+    this.cameraGoal.copy(cam.pos).add(new THREE.Vector3(drift, wobble, 0))
+    this.lookGoal.copy(cam.look).add(new THREE.Vector3(drift, 0, 0))
   }
 
   // ---------------------------------------------------------------- 第一幕 · 战前设伏与拂晓发现（合并原第一、第二幕）

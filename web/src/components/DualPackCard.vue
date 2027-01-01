@@ -18,6 +18,8 @@ const props = defineProps<{
   progress?: number
 }>()
 
+const emit = defineEmits<{ (e: 'visibility', visible: boolean): void }>()
+
 const { activeStepId, canPrev, canNext, prev, next } = useCardPager(
   () => props.stepId,
   () => props.acts,
@@ -57,22 +59,50 @@ const pair = computed(() => {
   if (!raw) return null
   let left = raw.left
   let right = raw.right
+  let hidden = false
   if (raw.stages?.length) {
     const p = props.progress ?? 0
     for (const stage of raw.stages) {
       if (p >= stage.at) {
-        left = stage.left
-        right = stage.right
+        hidden = stage.hidden === true
+        if (stage.left) left = stage.left
+        if (stage.right) right = stage.right
       }
     }
   }
+  if (hidden) return null
   return { left: resolveCard(left), right: resolveCard(right) }
 })
+
+/** 用户手动关闭左右卡片；切换分幕/分镜卡片内容时自动复位 */
+const closed = ref<[boolean, boolean]>([false, false])
+const pairKey = computed(() => {
+  const p = pair.value
+  if (!p) return ''
+  const keyOf = (card: ReturnType<typeof resolveCard> | null): string =>
+    card ? [card.eyebrow, card.title, card.meta, card.photo?.src ?? ''].join('|') : ''
+  return [activeStepId.value, keyOf(p.left), keyOf(p.right)].join('||')
+})
+watch(pairKey, () => {
+  closed.value = [false, false]
+})
+function closeCard(index: number): void {
+  const next: [boolean, boolean] = [closed.value[0], closed.value[1]]
+  next[index] = true
+  closed.value = next
+}
+
+const visible = computed(() => {
+  const p = pair.value
+  if (!p) return false
+  return (!closed.value[0] && p.left !== null) || (!closed.value[1] && p.right !== null)
+})
+watch(visible, (value) => emit('visibility', value), { immediate: true })
 
 </script>
 
 <template>
-  <aside class="dual-card" :class="{ collapsed }" aria-live="polite">
+  <aside v-if="pair && visible" class="dual-card" :class="{ collapsed }" aria-live="polite">
     <button type="button" class="card-toggle" :aria-expanded="!collapsed" @click="collapsed = !collapsed">
       <span>{{ collapsed ? t('theater.cardExpand') : t('theater.cardCollapse') }}</span>
       <i aria-hidden="true" />
@@ -81,11 +111,21 @@ const pair = computed(() => {
       <div v-if="pair" class="dual-grid">
         <article
           v-for="(card, index) in [pair.left, pair.right]"
+          v-show="card && !closed[index]"
           :key="index"
           class="duel-card"
           :class="[`tone-${card?.tone ?? 'us'}`, index === 0 ? 'duel-left' : 'duel-right']"
         >
           <template v-if="card">
+            <button
+              type="button"
+              class="duel-close"
+              :aria-label="t('theater.cardClose')"
+              :title="t('theater.cardClose')"
+              @click="closeCard(index)"
+            >
+              <span aria-hidden="true">×</span>
+            </button>
             <div class="duel-top">
               <span class="duel-side">{{ card.sideTag }}</span>
               <span class="duel-eyebrow">{{ card.eyebrow }}</span>
@@ -180,6 +220,31 @@ const pair = computed(() => {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  padding-right: 22px;
+}
+.duel-close {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border: 1px solid rgba(140, 170, 205, .28);
+  border-radius: 50%;
+  background: rgba(8, 12, 20, .72);
+  color: #b8c6d8;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background .16s, color .16s, border-color .16s;
+}
+.duel-close:hover {
+  border-color: rgba(190, 150, 95, .65);
+  background: rgba(28, 38, 56, .92);
+  color: #fff;
 }
 .duel-side {
   flex: none;

@@ -26,6 +26,8 @@ export interface SceneStep {
   caption?: { zh: string; en?: string }
   actions: SceneStepAction[]
   segments?: SceneSegment[]
+  /** 粗分段起点（毫秒，升序，含 0）：供暂停后的“回看前一段”定位；缺省按 segments 或整步处理 */
+  chapters?: number[]
 }
 
 export interface SceneDef {

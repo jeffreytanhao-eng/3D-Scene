@@ -40,6 +40,7 @@ const sceneAct = computed(() => player?.currentStep.id ?? sceneActs.value[0] ?? 
 const cardBrowsable = computed(() =>
   player?.state.status === 'interrupted' || player?.state.status === 'ended'
 )
+const canReplayPrevious = computed(() => player?.canReplayPrevious() ?? false)
 
 /** 暂停点选目标：仅声明了 targets 表的场景包在暂停时支持点击舰机/地标查看详情 */
 const pickedId = ref<string | null>(null)
@@ -160,6 +161,11 @@ const dualCard = computed(() => {
   if (!isPackScene || !pack?.card) return undefined
   return pack.card.layout === 'dual' ? pack.card : undefined
 })
+/** 双卡当前是否可见（序幕纯画面段落可临时隐藏） */
+const dualCardVisible = ref(true)
+const onDualVisibility = (visible: boolean): void => {
+  dualCardVisible.value = visible
+}
 const hasRightCard = computed(() => isApollo || isMars || !!singleCard.value || !!dualCard.value)
 
 function interrupt(event?: Event): void {
@@ -350,6 +356,7 @@ watch(status, (value) => {
         :acts="sceneActs"
         :browsable="cardBrowsable"
         :progress="player.state.progress"
+        @visibility="onDualVisibility"
       />
       <TargetPopup
         v-if="pickEnabled"
@@ -363,7 +370,7 @@ watch(status, (value) => {
         v-if="sceneTitleVisible"
         :key="sceneTitleKey"
         class="scene-title"
-        :class="{ 'with-card': hasRightCard, 'with-dual-card': !!dualCard }"
+        :class="{ 'with-card': hasRightCard, 'with-dual-card': !!dualCard && dualCardVisible }"
         aria-hidden="true"
       >
         <h2>{{ t(definition.titleKey) }}</h2>
@@ -372,7 +379,7 @@ watch(status, (value) => {
       <div
         v-if="player.state.status !== 'ended'"
         class="caption"
-        :class="{ dimmed: player.state.status === 'interrupted', 'with-dual-card': !!dualCard }"
+        :class="{ dimmed: player.state.status === 'interrupted', 'with-dual-card': !!dualCard && dualCardVisible }"
         aria-live="polite"
       >
         <button
@@ -393,8 +400,10 @@ watch(status, (value) => {
         :progress="player.state.progress"
         :loop="loopEnabled"
         :continuous="continuousEnabled"
+        :can-rewind="canReplayPrevious"
         @start="handleStart"
         @stop="player.interrupt()"
+        @replay-prev="player.replayPrevious()"
         @toggle-loop="toggleLoop"
         @toggle-continuous="toggleContinuous"
         @next="playNext"

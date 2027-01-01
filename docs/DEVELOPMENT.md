@@ -203,11 +203,11 @@ export class DemoScene implements SceneRuntime {
 1. `timeline.ts`：在 `MIDWAY_ACT_MS`（或各包时长常量）与 `MIDWAY_STEPS` 同步增加 `id`、`durationMs`、`narration`、`segments`；`segments` 的 `atMs` 升序且小于 `durationMs`。
 2. `scene.ts`：`MidwayActId` 联合类型加入新 id；`setupAct` / `updateAct` 分派新分支；准备 `setupXxx()` 重置本幕舰机与视觉状态、`updateXxx(dt, p)` 推进动画与镜头（`p = spent / 时长`）。如果共用池对象，确保每幕开始重置可见性/位置/旋转（参考 `setPhase` 通用重置）。换幕或幕内分段需硬切镜头时，把 `this.cameraCut = true`（适配器下一帧直接对齐 `cameraGoal/lookGoal` 并自动清零）。
 3. `card.ts`：为新 `step.id` 增加 `left/right`（缺 card 时对应幕不显示卡片，但建议补齐）；同一幕内需要换卡时用 `stages: [{ at, left, right }]`，`at` 必须与 `scene.ts` 的分段阈值、字幕节点对齐。
-4. 若时长变化：检查所有依赖固定秒数的阈值与文案编号。中途岛当前为 **6 步 / 430.5 秒**（`prologue 228s → prelude 40s → firstWave 40s → torpedo 35s → dive 42.5s → endgame 45s`）：
-   - `prologue`：19 条字幕每条 12 秒，双卡 `stages.at=24/228、48/228、96/228、144/228、192/228`，`updatePrologue` 的拼队模式阈值 48/228、96/228、144/228、192/228（五段 48/48/48/48/36 秒）；山本主力与机动部队不显示空中飞机；中途岛段所有岸基飞机停放机场；`timeline.ts` 的 19 条字幕 `atMs` 当前为 0–216000 每 12000 递增；
+4. 若时长变化：检查所有依赖固定秒数的阈值与文案编号。中途岛当前为 **6 步 / 400.5 秒**（`prologue 198s → prelude 40s → firstWave 40s → torpedo 35s → dive 42.5s → endgame 45s`）：
+   - `prologue`：21 条字幕、五段不等长（54/46/32/36/30 秒），双卡 `stages.at=54/198（hidden）、168/198`（第 2–4 段无卡片，仅第 1、5 段有卡），`updatePrologue` 的编队模式阈值 54/100/132/184s（ijnMain → ijnKido → midway → usFleet → ijnKido；184s 硬切南云四航母，双方相隔数百海里、不同框）；山本主力与机动部队不显示空中飞机；中途岛段所有岸基飞机停放机场；`timeline.ts` 的字幕 `atMs` 为 0/12000/24000/34000/44000/54000/66000/78000/88000/100000/108000/116000/124000/132000/141000/150000/159000/168000/176000/184000/191000；
    - `prelude`（第一幕，合并原战前设伏与拂晓发现）：8 条字幕，`p` 阈值 0.25（美军编队→日军机动部队）、0.375（暮色→拂晓，同时 `stage.applyPalette('prelude'|'contact')` 切换配色）；基础卡→0.4 切 PBY/零战；
    - `firstWave`（第二幕，空袭中途岛与换装两难 + 陆航反击）：8 条字幕，`p` 阈值 0.375（0–15s 空袭段→15–30s 换装段）、0.75（30–40s 陆航反击段）；空袭段内部按 `pa = p / 0.375` 归一化沿用 `bombTimes`、野猫 0.54–0.975 区间；基础卡（野猫/九七舰攻）→0.375（右侧换赤城·换装两难）→0.75（左侧换 B-17E/B-26 岸基轰炸机）；
-   - 标题/幕号（第三至第五幕）、`sections.ts` 的 `meta`/`acts`（`序幕 + 五幕 · 430.5 秒`，`acts: 6`）同步修改；`npm run scene:check` 只校验卡片 key 是否对应步骤，不会校验幕号文案与首页。
+   - 标题/幕号（第三至第五幕）、`sections.ts` 的 `meta`/`acts`（`序幕 + 五幕 · 400.5 秒`，`acts: 6`）同步修改；`npm run scene:check` 只校验卡片 key 是否对应步骤，不会校验幕号文案与首页。
 5. 首页 `sections.ts` 的 `meta`/`acts` 手动同步；跑 `npm run typecheck && npm run scene:check && npm run build`。
 
 ### 5.2 字幕 / 旁白 / 文案规范
@@ -260,11 +260,11 @@ export class DemoScene implements SceneRuntime {
 6. **放入项目并登记**：
    - 复制最终 GLB 到 `static/models/<packId>/<file>.glb`（展厅高清版放同目录 `hd/<file>.glb`，见 6.2.1）；
    - 更新 `packName/models.ts`：`MODEL_FILES`、`MidwayModelKey`、`CARRIERS`（`length`＝真实舰长/10，单位≈10m；`kind` 重着色类型）或 `CRAFT`（`length`＝真实机长/10，`rotateY` 修正轴向）；有高清版的 key 同时登记到 `HD_MODEL_FILES`；
-   - **替换同名文件时必须递增 `MODEL_VERSION`**（当前为 `'5'`），否则浏览器可能命中旧缓存；
+   - **替换同名文件时必须递增 `MODEL_VERSION`**（当前为 `'6'`），否则浏览器可能命中旧缓存；
    - 需要卡片/点选预览时，在 `index.ts` 的 `models` 与 `targets.ts` 的 `modelKey` 加上对应 key。
 7. **朝向与归一**（`models.ts`）：
    - 舰船：自动将长轴对齐 Z；采样世界点判断窄端为舰艏 → 旋转使舰艏朝 `+Z`；按 `length` 缩放；`y` 位置使约 22% 高度沉入水面（吃水线 y≈0）。若自动判定受甲板外飘干扰，用 `BOW_FLIP` 固定翻转；
-   - 飞机：机头 +Z、按机长缩放、包围盒居中；`CRAFT.rotateY` 可预旋转；野猫模型已移除异常放大的螺旋桨网格 `Helice_MAT`；
+   - 飞机：机头 +Z、按机长缩放、包围盒居中；`CRAFT.rotateY` 可预旋转；野猫模型已移除异常放大的螺旋桨网格 `Helice_MAT` 与 `Helice_CTRL` 旋转控制圆环（Line），`noFlip` 固定机头 +Z，并在归一化后补一副静止的三叶螺旋桨；
    - `CarrierKind` 重着色：`us`（3DW 约克城，白壳→蓝灰）、`kaga`（3DW 加贺）、`wt`（War Thunder 与全斗焕 PBR 模型，如企业/赤城/大黄蜂/苍龙/飞龙/龙骧，保留原贴图仅统一粗糙度/环境反射）；**凤翔号**在 `buildPrepared` 中直接走 `hosho.ts` 的程序化精细模型（`createHoshoModel()`：全通木甲板与甲板贴图、舰体侧板贴图、右舷舰桥/三脚桅、折叠烟囱、炮廓/高炮、救生艇、吊车、旭日旗与 B4Y 舰攻），不再加载旧 `hosho.glb`。
 8. **海面法线贴图**：`verify/make-water-normals.py` 生成 512×512 可无缝平铺的正弦波法线图（`strength 5.5`、42 个波），输出到 `web/src/assets/ww2/waternormals.jpg`。这是本项目自生成素材，不是第三方贴图。
 
@@ -277,7 +277,7 @@ export class DemoScene implements SceneRuntime {
 | 赤城 `akagi` | 200,425 网格面（实例化绘制 247,577 面）/ 2048 WebP（6.2 MB） | 132,584 面（53.6%）/ 1024 WebP（1.66 MB） | 全斗焕 `AKAGI3.fbx`；CC BY-NC-SA 4.0（非商业，见 `THIRD_PARTY_NOTICES.md`）；展厅「模型数据」按网格统计显示 200,425 |
 | 大黄蜂 `hornet` | 347,401 面 / 2048 WebP（6.58 MB） | 170,909 面（49.2%）/ 1024 WebP（2.42 MB） | 全斗焕 `Hornet.fbx`；CC BY 4.0；转换时移除 9 个重复 `wing_l*` 节点 |
 
-- **加载路径**：`models.ts` 的 `createMidwayCardModel`（卡片/点选）与场景主副本只读标准 LOD 文件；`ShowroomStage` 通过 `createMidwayShowroomModel` 读 `HD_MODEL_FILES` 中登记的 `hd/<file>.glb`，未登记则回退标准文件。两档都走同一套归一、重着色与释放流程。
+- **加载路径**：`models.ts` 的 `buildPrepared(key, hd)` 在 `hd` 为真或 `key === 'akagi'` 时读取 `hd/` 高清版（赤城是序幕第二段近景主角，场景/卡片也直接用高清版）；其余场景主副本与卡片只读标准 LOD 文件；`ShowroomStage` 通过 `createMidwayShowroomModel` 读 `HD_MODEL_FILES` 中登记的 `hd/<file>.glb`，未登记则回退标准文件。两档都走同一套归一、重着色与释放流程。
 - **FBX → GLB（全斗焕 / Sketchfab 原始包）**：
   1. `verify/fbx-convert-server.cjs`（127.0.0.1:4333）提供 `fbx-convert.html`、本地 three 模块与贴图按文件名重映射（Sketchfab 的 FBX 常把 `.jpeg` 写成 `.jpg`、大小写/目录不一致，服务器按去扩展名的 basename 匹配 `textures/` 实际文件）；
   2. `node verify/run-fbx-convert.cjs <job> <raw.glb> '{"maxTextureSize":2048,"dropRegex":["^wing_l\\d+$"]}'`：无头 Chrome 用 `FBXLoader` 解析 → 材质统一转 `MeshStandardMaterial` → `GLTFExporter` 二进制导出（`maxTextureSize` 限制贴图边长）；`job` 在服务器 `JOBS` 中登记 FBX 与贴图目录；
@@ -287,11 +287,15 @@ export class DemoScene implements SceneRuntime {
   - LOD：先 `gltf-transform prune raw.glb pruned.glb` → `node decimate.cjs pruned.glb lod_dec.glb 0.5 0.05` → `gltf-transform optimize lod_dec.glb lod.glb --simplify false --texture-compress webp --texture-size 1024 --palette false --compress meshopt --join true`；
   - `decimate.cjs` 已兼容 GLTFExporter 导出模型中「多个 primitive 共享同一 POSITION accessor」的情况（不释放原属性 accessor）；减面比例建议 0.45–0.55，保证场景仍清晰。
 - **新增/替换高清模型**：重新生成 `static/models/midway/hd/<key>.glb` 与 `static/models/midway/<key>.glb`，更新 `HD_MODEL_FILES`、`MODEL_VERSION`、`data/showroom.ts` 的 `file/modelNote` 与 `THIRD_PARTY_NOTICES.md`；若模型材质风格变化，调整 `CARRIERS[key].kind` 与 `recolorCarrier`。
+- **近景模型质量增强（运行时，不改 GLB 源文件）**：
+  - `applyShipDetail`：统一给舰体贴图开启各向异性过滤（8x），叠加程序生成的 256×256 可平铺钢板接缝/铆钉细节法线图与粗糙度变化图（repeat 3），并按材质分支设置漆面 `roughness/metalness/envMapIntensity`；`wt` 舰艇与 `us` 舰体不再默认粗糙度 1.0 的哑光塑料感；
+  - `sharpenShipTexture`：仅对近景主角（`yamato`、`enterprise`、`yorktown`）做底色贴图锐化 + 轻微对比/颗粒 + 低饱和度钢面叠板缝/铆钉，其中大和做 2x 重采样（512→1024），控制首次加载耗时；
+  - `stripFloatingBits`：对表面舰艇按连通分量清理减面后残留在桅顶/上层建筑上方的细碎悬空线状网格（顶点数 ≤ 80 且整体位于舰体高度 80% 以上的孤立分量），避免模型上方出现异常线条；
 - **飞机高清重制（无单独 `hd/` 目录）**：B-17E、B-26、九七舰攻已直接以带完整原始贴图的高清版替换标准 GLB，展厅与剧场共用同一份文件（详见 `THIRD_PARTY_NOTICES.md`）：
   - B-17E：helijah 早期型 B-17，135,241 面 / 26 张 WebP 贴图（主贴图 1024）/ 约 1.97 MB；模型为无下颌炮塔的早期型，作为中途岛 B-17E/F 代表；
   - B-26：mgg8 B-26G 43-34581（CC0），106,332 面 / 13 材质 / 18 张贴图（2048 宽彩色与法线）/ 约 1.28 MB；以 B-26G 代表中途岛的 B-26/B-26B；
   - 九七舰攻：helijah B5N2 重新转换，90,752 面 / 23 张贴图（主贴图 1024）/ 约 1.25 MB；
-  - 三者统一走 `optimize-midway-air.cjs` 的 `wt` / `glb-tex` 流程与 Meshopt；替换时递增 `MODEL_VERSION`（当前 `'5'`）。
+  - 三者统一走 `optimize-midway-air.cjs` 的 `wt` / `glb-tex` 流程与 Meshopt；替换时递增 `MODEL_VERSION`（当前 `'6'`）。
 
 ### 6.3 性能预算建议
 
@@ -301,7 +305,7 @@ export class DemoScene implements SceneRuntime {
 - 贴图常规 512–1024 WebP（展厅 HD 与 B-26 允许 2048 宽）；新增纹理贴图前先确认显存占用；多 primitive 的 OBJ 机体（如 B-17 上百个 primitive）避免整机反复实例化无上限；
 - 大量重复对象不要逐个加载 GLB：先在 `build()` 用 `createMidwayInstance` 克隆共享几何/材质。
 - 成片植被用 `InstancedMesh`：中途岛东岛 8 片林地共 192 棵乔木，树干/主树冠/副树冠各 1 个实例网格（逐实例颜色/尺度随机），另有 19 棵海岸与道路棕榈、20 丛林缘灌木；增加树林时优先扩充 `groveDefs`，不要把每棵树做成独立 `Mesh`。
-- 舰艇尾迹共享一个 `wakeMat` 与一张尾迹贴图，按舰长计算平面尺寸（约 `len×1.45` × `len×0.85`），近端贴舰尾；保持 `wake.raycast = () => {}`，避免大透明片挡住点选。
+- 舰艇尾迹共享一个 `wakeMat` 与一张尾迹贴图，按舰长计算平面尺寸（航母约 `len×1.25` × `len×0.82`、补充舰 `len×1.25` × `len×0.78`，`wakeMat` 透明度 0.42），近端贴舰尾；保持 `wake.raycast = () => {}`，避免大透明片挡住点选。
 
 ## 7. 运行时开发要点（给新场景的提醒）
 
@@ -338,8 +342,8 @@ cd 'D:\project\3D Scenario\.tools\verify'
 node verify-ui.cjs                  # 首页桌面/移动端 + 点击进入中途岛 + 阿波罗回归，检查控制台报错
 node showroom-check.cjs             # 模型展厅逐件加载 46 件展品并巡检筛选/搜索/键盘/深链/移动端/全屏
 node prologue-by-caption.cjs        # 中途岛序幕按字幕关键词截图（检查双卡/编队/字体）
-node full-by-caption.cjs            # 中途岛全片 430.5s 关键字幕帧截图
-node midway-prologue-v2.cjs         # 序幕 228s 定时截图（大和近景、南云编队、东岛机场与停放机群、美军双舰队、指挥官全景）
+node full-by-caption.cjs            # 中途岛全片 400.5s 关键字幕帧截图
+node midway-prologue-v2.cjs         # 序幕 198s 定时截图（大和近景、赤城近景、东岛机场与停放机群、美军双舰队、南云四航母收束）
 node midway-responsive.cjs tablet   # 指定断点（desktop/tablet/mobile）截取序幕 8.5s 与 52s 双卡布局
 ```
 
@@ -353,7 +357,7 @@ node midway-responsive.cjs tablet   # 指定断点（desktop/tablet/mobile）截
 | `ship-audit.cjs` | 指定展品逐件截取展厅舞台与统计（如 `node ship-audit.cjs akagi hornet kaga`），用于核对高清/简化模型观感与面数 |
 | `midway-lod2.cjs` | 中途岛剧场自动播放并按字幕关键词截图（序幕双方编队、赤城中弹、加贺/苍龙、飞龙/约克城），检查场景 LOD 模型在海上/材质/朝向是否正常 |
 | `prologue-by-caption.cjs` | 按字幕关键词截取序幕关键帧（含序幕卡片/编队） |
-| `midway-prologue-v2.cjs` | 当前序幕定时截图（山本主力舰队大和号近景、南云编队、东岛机场与停放机群、美军双舰队、指挥官全景与双卡；按 228s 序幕时间轴（每条字幕 12 秒）维护） |
+| `midway-prologue-v2.cjs` | 当前序幕定时截图（山本主力舰队大和号近景、南云编队与赤城近景、东岛机场与停放机群、美军双舰队、184s 硬切的南云四航母收束与双卡显隐；按 198s 序幕时间轴（五段 54/46/32/36/30 秒）维护） |
 | `midway-responsive.cjs` | 指定视口（`desktop`/`tablet`/`mobile`）验证双卡响应式布局与序幕画面 |
 | `full-by-caption.cjs` | 全片 14 个关键字幕帧，验证五幕画面与模型加载（当前字幕以 `timeline.ts` 为准，关键词需随文案更新） |
 | `prologue-shots.cjs` / `midway-shots.cjs` / `act-jump-shots.cjs` | 早期截图脚本（依赖时序，可能不稳定，仅供参考） |
@@ -368,7 +372,7 @@ node midway-responsive.cjs tablet   # 指定断点（desktop/tablet/mobile）截
 **无头环境注意**：
 
 - 首帧着色器/资源编译可能造成数秒长帧：中途岛通过 `SceneRuntime.setProgress(progress)` 接收导演机每帧的真实进度（`ThreeAdapter.setProgress` 转发），`spent` 由进度反算，因此即使掉帧或首帧卡顿，舞台镜头、字幕与双卡也保持同步；自定义场景包若按帧累计 `dt` 而非实现 `setProgress`，仍需注意慢 GPU 下的漂移。写自动化断言时按字幕/进度判断阶段，不要只依赖固定等待秒数。
-- 检查合并后的第一幕/第二幕时，可从「从头播放」后按绝对墙钟时间截图（序幕 228s → 第一幕 228–268s → 第二幕 268–308s），或按当前字幕关键词等待；因 `cameraCut` 与帧率无关插值，低帧率下镜头已能与时间线对齐，但截图操作本身较慢，尽量每张图核对日志中的实际时间与字幕。
+- 检查合并后的第一幕/第二幕时，可从「从头播放」后按绝对墙钟时间截图（序幕 198s → 第一幕 198–238s → 第二幕 238–278s），或按当前字幕关键词等待；因 `cameraCut` 与帧率无关插值，低帧率下镜头已能与时间线对齐，但截图操作本身较慢，尽量每张图核对日志中的实际时间与字幕。
 - 脚本启动的 Chrome 需允许 GPU（`--use-angle=d3d11`）否则帧率很低；本机实测约 40–60 fps。
 - 验证结束后关闭 1234/4321/4322 端口上的 node 进程，并清理 `.tools\tmp` 下截图与浏览器临时目录。
 
@@ -438,19 +442,21 @@ node midway-responsive.cjs tablet   # 指定断点（desktop/tablet/mobile）截
 
 **交付与验证状态**
 
-- `npm run typecheck`、`npm run scene:check`（`midway` 6 步 / 430.5 秒）、`npm run build` 均通过，`dist/` 为当前最新构建。
-- 浏览器无头实测（1280×760，定向关键帧）：序幕 100s 全岛与树林、121s 外移后的 PBY 坡道、136s 西机坪停放机群、158s 第16特混舰队、182s 第17特混舰队、204s 双方指挥官全景均正常，字幕/双卡对齐，控制台 0 报错；海水为深蓝海色、序幕无空中飞机、尾迹近端贴舰尾且 V 形渐隐正常。详见 [MIDWAY_SCENE.md 第 10 节](MIDWAY_SCENE.md#10-验证现状接手基线)。
+- `npm run typecheck`、`npm run scene:check`（`midway` 6 步 / 400.5 秒）、`npm run build` 均通过，`dist/` 为当前最新构建。
+- 浏览器无头实测（1280×760，定向关键帧）：序幕 100s 全岛与树林、121s 外移后的 PBY 坡道、136s 西机坪停放机群、158s 第16特混舰队、182s 第17特混舰队、204s 双方指挥官全景均正常，字幕/双卡对齐，控制台 0 报错；海水为深蓝海色、序幕无空中飞机、尾迹为近舰尾白沫 + 破碎湍流 + 弱 V 形开尔文尾迹；段 2–4 不显示双卡，大和/赤城/企业/约克城近景贴近舰体。详见 [MIDWAY_SCENE.md 第 10 节](MIDWAY_SCENE.md#10-验证现状接手基线)。
 - 尚未执行 Git 提交/推送（按约定不自动提交）；提交前用 `git status` 确认只包含源码与文档，`.tools/` 已被 `.gitignore` 忽略，勿把其临时截图/转换产物纳入版本库。
-- 未在本轮重跑完整 430.5 秒连续播放、移动端全流程与点选回归；正式交付前可按第 9 节手动验收清单跑一遍。
+- 未在本轮重跑完整 400.5 秒连续播放、移动端全流程与点选回归；正式交付前可按第 9 节手动验收清单跑一遍。
 
 **本轮已落地改动（便于接手追溯）**
 
-1. **序幕节奏**：序幕 228 秒（19 条字幕 × 12 秒），正片五幕维持 40/40/35/42.5/45 秒，总 430.5 秒；双卡阶段 `24/228、48/228、96/228、144/228、192/228`，编队模式阈值 `48/96/144/192s`；序幕全程隐藏空中飞机（山本主力与机动部队直卫/护航编队），岸基飞机仍全部停放。
+1. **序幕节奏**：序幕 198 秒（五段 54/46/32/36/30 秒、21 条字幕，按情节不等长），正片五幕维持 40/40/35/42.5/45 秒，总 400.5 秒；双卡阶段 `54/198（hidden）、168/198`（第 2–4 段无卡片，仅第 1、5 段有卡），编队模式阈值 `54/100/132/184s`（184s 硬切南云四航母，双方相隔数百海里、不同框）；第一段 34–54s 大和号从舰首贴近掠过主炮/副炮/舰桥特写，第二段 66–78s 赤城号甲板/舰岛近景，第四段企业号舰岛与约克城号右舷近景（相机距舰体约 60–100m）；序幕全程隐藏空中飞机（山本主力与机动部队直卫/护航编队），岸基飞机仍全部停放。
 2. **深蓝海面**：`web/src/packs/midway/stage.ts` 更新全部 `PALETTES` 的 `deep/shallow`，并在 `Water` 片元着色器中注入反射染色、`reflectance*0.42` 与 `deepSea`（线性 `0.003/0.03/0.09`，混合 0.66）；雾色按幕向深海蓝混合（序幕 0.78、其余 0.62）。
 3. **中途岛东岛**：`web/src/packs/midway/scene.ts` 扩大岛形（沙 114/74、草 104/64、浅滩 136/92、礁盘 154/106，单位=半轴/10m），收缩跑道（96×5.2、80×4.0、72×3.4）与停机坪，外移水上飞机坡道至 `(66,58)`、PBY 至 `(66,57)`；新增 8 片林地 192 棵 InstancedMesh 乔木 + 19 棕榈 + 20 灌木，全岛俯瞰镜头与 PBY 镜头同步调整。
 4. **美军编队**：`applyFleetLayout('usFleet')` 中第16/第17特混舰队相对距离整体拉开约 1.5 倍（TF16 双航母相距约 1.0 km，两舰队中心约 1.7 km，最内侧护航舰间约 0.7 km），`usFleet` 与指挥官段相机同步拉远。
-5. **舰船尾迹**：`web/src/packs/midway/fx.ts` 的 `makeWakeTexture()` 重做为近舰尾白沫 + 中心搅拌带 + 双侧 V 形开尔文尾迹臂 + 细碎浪花 + 纵向渐隐，并修正原先近/远方向相反的贴图朝向；`web/src/packs/midway/scene.ts` 按舰长设置尾迹平面尺寸、共享 `wakeMat`。
-6. **前序已落地**：凤翔号程序化精细模型（`hosho.ts`，不再加载旧 GLB）；`ThreeAdapter.syncTheaterClipPlanes()` 对场景包采用自适应近裁面并抬高东岛各层地面，修复模型/地面闪动；双卡中心 VS 图标已移除。
+5. **舰船尾迹**：`web/src/packs/midway/fx.ts` 的 `makeWakeTexture()` 重做为近舰尾短促白沫 + 破碎中心湍流 + 弱双侧 V 形开尔文尾迹臂 + 横向波纹 + 细碎浪花 + 快速纵向渐隐（贴图色调偏冷、透明度降低）；`web/src/packs/midway/scene.ts` 将尾迹平面缩短为 `len×1.25`、`wakeMat` 透明度 0.42，消除原先过亮过直的长条亮带。
+6. **暂停回看**：`DirectorPlayer` 新增 `replayPrevious()/canReplayPrevious()`，`SceneStep.chapters` 为序幕提供 5 段边界（0/54000/100000/132000/168000）；暂停时控制栏显示「回看前一段」按钮，距当前段起点 >2.5s 回到本段开头，否则跳到上一段或上一步开头并继续播放。
+7. **东岛机场/树林/航行/暂停镜头**：段三去掉全岛俯瞰，改为 4 个机坪/跑道近景镜头（108/116/124s 硬切）；跑道与停机坪改为夯土/珊瑚土贴图（无混凝土白线）；树林升级为 192 棵多叶团（不规则球面）+ 分枝 InstancedMesh；`MidwayScene.getPauseLookLimits()` 返回 `minY: 1.4`，暂停拖拽不再入水；序幕舰队以 0.55 单位/秒随镜头缓慢航行，所有舰艇叠加升沉/纵摇/横摇；南云编队航母间距约 960m、护航圈半径约 1.7km，山本/美军护航同步拉开。
+8. **前序已落地**：凤翔号程序化精细模型（`hosho.ts`，不再加载旧 GLB）；`ThreeAdapter.syncTheaterClipPlanes()` 对场景包采用自适应近裁面并抬高东岛各层地面，修复模型/地面闪动；双卡中心 VS 图标已移除。
 
 **交接注意与可选后续**
 

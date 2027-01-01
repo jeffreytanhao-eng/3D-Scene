@@ -55,6 +55,50 @@ export class DirectorPlayer {
     this.state.status = 'interrupted'
   }
 
+  /** 暂停后是否可回看前一段 */
+  canReplayPrevious(): boolean {
+    if (this.state.status !== 'interrupted') return false
+    return this.state.stepIndex > 0 || this.pausedAt > 1500
+  }
+
+  /**
+   * 暂停后回看前一段：距当前段起点超过 2.5 秒时先回到本段开头重看；
+   * 否则跳到上一段（chapters，缺省用字幕分段）或上一步开头，并立即继续播放。
+   */
+  replayPrevious(): void {
+    if (this.state.status !== 'interrupted') return
+    const step = this.currentStep
+    const marks = step.chapters?.length
+      ? step.chapters
+      : step.segments?.length
+        ? step.segments.map((segment) => segment.atMs)
+        : [0]
+    const elapsed = Math.max(0, this.pausedAt)
+    let index = 0
+    for (let i = 0; i < marks.length; i += 1) {
+      if (elapsed >= marks[i]) index = i
+    }
+    let target = marks[index]
+    let previousStep = false
+    if (elapsed - target <= 2500) {
+      if (index > 0) target = marks[index - 1]
+      else if (this.state.stepIndex > 0) previousStep = true
+    }
+    if (previousStep) {
+      this.state.stepIndex -= 1
+      this.state.progress = 0
+      this.pausedAt = 0
+      target = 0
+    } else {
+      this.pausedAt = target
+    }
+    this.state.status = 'playing'
+    this.getDriver()?.setFreeLook?.(false)
+    this.getDriver()?.setPauseLook?.(false)
+    this.getDriver()?.setAnimationPaused(false)
+    this.runCurrentStep(target)
+  }
+
   /** 继续播放：从被打断的位置接着走完当前步骤，再自动进入后续步骤 */
   resume(): void {
     if (this.state.status !== 'interrupted') return

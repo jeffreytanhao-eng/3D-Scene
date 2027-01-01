@@ -82,7 +82,6 @@ function splashTexture(): THREE.CanvasTexture {
   return tex
 }
 
-/** 舰尾航迹泡沫贴图：近端（画布下沿）为舰尾翻腾白沫，远端为渐隐的 V 形开尔文尾迹 */
 export function makeWakeTexture(): THREE.CanvasTexture {
   const w = 256
   const h = 1024
@@ -101,44 +100,64 @@ export function makeWakeTexture(): THREE.CanvasTexture {
   const foam = (x: number, y: number, rx: number, ry: number, a: number): void => {
     ctx.beginPath()
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
-    ctx.fillStyle = `rgba(232,244,255,${a.toFixed(3)})`
+    ctx.fillStyle = `rgba(208,230,248,${a.toFixed(3)})`
     ctx.fill()
   }
 
-  // 舰尾近端的翻腾白沫
-  for (let i = 0; i < 80; i += 1) {
-    const d = Math.pow(rnd(), 2.4) * 0.24
-    const spread = w * (0.05 + d * 0.62)
+  // 舰尾近端翻腾白沫：短促密集，向后迅速散开变淡
+  for (let i = 0; i < 90; i += 1) {
+    const d = Math.pow(rnd(), 2.8) * 0.16
+    const spread = w * (0.035 + d * 0.85)
     const x = w / 2 + (rnd() - 0.5) * 2 * spread
-    const r = 2.0 + rnd() * 5.2 * (1 - d * 2.2)
-    foam(x, Y(d), r * 1.25, r * (0.7 + rnd() * 0.7), 0.09 + rnd() * 0.3 * (1 - d * 2.6))
+    const r = 1.4 + rnd() * 4.0 * (1 - d * 3.2)
+    foam(x, Y(d), r * 1.3, r * (0.65 + rnd() * 0.6), 0.07 + rnd() * 0.22 * (1 - d * 4))
   }
 
-  // 船尾螺旋桨搅拌出的中心尾流带
-  const center = ctx.createLinearGradient(0, Y(0), 0, Y(0.58))
-  center.addColorStop(0, 'rgba(228,242,255,0.52)')
-  center.addColorStop(0.35, 'rgba(214,234,252,0.2)')
-  center.addColorStop(1, 'rgba(200,226,248,0)')
+  // 螺旋桨搅拌出的中心尾流带：窄而破碎，较快淡出（不再是通长亮带）
+  const center = ctx.createLinearGradient(0, Y(0), 0, Y(0.72))
+  center.addColorStop(0, 'rgba(206,228,246,0.26)')
+  center.addColorStop(0.28, 'rgba(202,226,246,0.11)')
+  center.addColorStop(0.65, 'rgba(200,224,246,0.035)')
+  center.addColorStop(1, 'rgba(200,224,246,0)')
   ctx.fillStyle = center
   ctx.beginPath()
-  ctx.moveTo(w / 2 - w * 0.055, Y(0))
-  ctx.lineTo(w / 2 + w * 0.055, Y(0))
-  ctx.lineTo(w / 2 + w * 0.22, Y(0.56))
-  ctx.lineTo(w / 2 - w * 0.22, Y(0.56))
+  ctx.moveTo(w / 2 - w * 0.045, Y(0))
+  ctx.lineTo(w / 2 + w * 0.045, Y(0))
+  ctx.lineTo(w / 2 + w * 0.25, Y(0.72))
+  ctx.lineTo(w / 2 - w * 0.25, Y(0.72))
   ctx.closePath()
   ctx.fill()
+  for (let i = 0; i < 260; i += 1) {
+    const d = Math.pow(rnd(), 1.15) * 0.78
+    const half = w * (0.03 + d * 0.17)
+    const x = w / 2 + (rnd() - 0.5) * 2 * half
+    const r = 1.0 + rnd() * 3.0
+    foam(x, Y(d), r * 2.6, r * 0.55, (0.05 + rnd() * 0.13) * Math.max(0, 1 - d * 1.15))
+  }
 
-  // 两侧 V 形开尔文尾迹臂与断续泡沫
+  // 横向波纹：尾流内部向两侧扩散的细弱开尔文横波
+  for (let k = 0; k < 7; k += 1) {
+    const d = 0.07 + k * 0.095
+    const half = w * (0.05 + d * 0.4)
+    ctx.beginPath()
+    ctx.moveTo(w / 2 - half, Y(d))
+    ctx.quadraticCurveTo(w / 2, Y(d + 0.03), w / 2 + half, Y(d))
+    ctx.strokeStyle = `rgba(204,228,248,${(0.045 * (1 - d * 0.8)).toFixed(3)})`
+    ctx.lineWidth = 1.4
+    ctx.stroke()
+  }
+
+  // 两侧 V 形开尔文尾迹臂：细软渐隐的斜线 + 断续碎沫
   for (const side of [-1, 1] as const) {
-    const sx = w / 2 + side * w * 0.035
-    const ex = w / 2 + side * w * 0.43
+    const sx = w / 2 + side * w * 0.045
+    const ex = w / 2 + side * w * 0.46
     const curve = (t: number): { x: number; y: number } => ({
-      x: sx + (ex - sx) * Math.pow(t, 1.25),
-      y: Y(t * 0.92)
+      x: sx + (ex - sx) * Math.pow(t, 1.12),
+      y: Y(t * 0.96)
     })
-    for (const [lw, alpha] of [[18, 0.07], [10, 0.12], [4.5, 0.2]] as const) {
+    for (const [lw, alpha] of [[14, 0.032], [7, 0.055], [2.6, 0.095]] as const) {
       ctx.beginPath()
-      ctx.strokeStyle = `rgba(222,240,255,${alpha})`
+      ctx.strokeStyle = `rgba(206,230,248,${alpha})`
       ctx.lineWidth = lw
       ctx.lineCap = 'round'
       for (let i = 0; i <= 40; i += 1) {
@@ -148,30 +167,22 @@ export function makeWakeTexture(): THREE.CanvasTexture {
       }
       ctx.stroke()
     }
-    for (let i = 0; i < 50; i += 1) {
-      const t = Math.pow(rnd(), 1.35) * 0.9
+    for (let i = 0; i < 70; i += 1) {
+      const t = Math.pow(rnd(), 1.25) * 0.94
       const p = curve(t)
-      const jitter = (rnd() - 0.5) * (4 + t * 16)
-      const r = 1.2 + rnd() * 3.8 * (1 - t * 0.45)
-      foam(p.x + jitter, p.y + (rnd() - 0.5) * 4, r * 1.7, r * 0.75, (0.08 + rnd() * 0.24) * (1 - t * 0.65))
+      const jitter = (rnd() - 0.5) * (3 + t * 14)
+      const r = 0.9 + rnd() * 2.6 * (1 - t * 0.4)
+      foam(p.x + jitter, p.y + (rnd() - 0.5) * 5, r * 1.8, r * 0.7, (0.05 + rnd() * 0.15) * (1 - t * 0.72))
     }
-  }
-
-  // 尾流内部细碎浪花
-  for (let i = 0; i < 130; i += 1) {
-    const d = rnd() * 0.86
-    const half = w * (0.05 + d * 0.36)
-    const x = w / 2 + (rnd() - 0.5) * 2 * half
-    const r = 0.8 + rnd() * 2.2
-    foam(x, Y(d), r * 2.0, r * 0.65, (0.05 + rnd() * 0.14) * (1 - d * 0.7))
   }
 
   // 整体纵向渐隐：近端实、远端完全消失
   const fade = ctx.createLinearGradient(0, Y(0), 0, Y(1))
   fade.addColorStop(0, 'rgba(0,0,0,1)')
-  fade.addColorStop(0.18, 'rgba(0,0,0,0.88)')
-  fade.addColorStop(0.55, 'rgba(0,0,0,0.42)')
-  fade.addColorStop(0.85, 'rgba(0,0,0,0.1)')
+  fade.addColorStop(0.12, 'rgba(0,0,0,0.92)')
+  fade.addColorStop(0.35, 'rgba(0,0,0,0.55)')
+  fade.addColorStop(0.65, 'rgba(0,0,0,0.2)')
+  fade.addColorStop(0.85, 'rgba(0,0,0,0.05)')
   fade.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.globalCompositeOperation = 'destination-in'
   ctx.fillStyle = fade
